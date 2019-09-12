@@ -54,7 +54,7 @@ source ~/.zshenv
 
 # aliases
 source ~/.zshalias
-source ~/.zshalias-company
+#source ~/.zshalias-company
 
 # functions
 source ~/.zshfunc
