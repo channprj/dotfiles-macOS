@@ -13,7 +13,9 @@ fail() {
 }
 
 git_quiet() {
-  git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@" >/dev/null
+  git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false \
+    -c gpg.format=ssh -c gpg.ssh.program=/usr/bin/ssh-keygen \
+    -c user.signingkey="$CASE/signing" "$@" >/dev/null
 }
 
 # A bare origin plus a clone whose install.sh only records that it ran.
@@ -25,14 +27,20 @@ new_repo() {
   cp "$REPO_ROOT/utilities/auto-update.sh" "$CASE/seed/utilities/"
   : >"$CASE/seed/lib/links.sh"
   : >"$CASE/seed/lib/transaction.sh"
+  /usr/bin/ssh-keygen -qt ed25519 -N '' -f "$CASE/signing"
+  printf 'test namespaces="git" %s\n' "$(<"$CASE/signing.pub")" >"$CASE/signers"
+  export DOTFILES_UPDATE_SIGNERS_FILE="$CASE/signers" VERIFY_INSTALL="$REPO_ROOT/install.sh"
   cat >"$CASE/seed/install.sh" <<'STUB'
 #!/bin/bash
+if [[ "${1:-}" == --verify-update ]]; then
+  exec /bin/bash "$VERIFY_INSTALL" "$@"
+fi
 printf 'install %s stdin=%s\n' "$*" "$(cat | wc -c | tr -d ' ')" >>"$INSTALL_LOG"
 STUB
   chmod +x "$CASE/seed/install.sh"
   git_quiet -C "$CASE/seed" init -q -b main
   git_quiet -C "$CASE/seed" add -A
-  git_quiet -C "$CASE/seed" commit -q -m seed
+  git_quiet -C "$CASE/seed" commit -q -S -m seed
   git_quiet clone -q --bare "$CASE/seed" "$CASE/origin.git"
   git_quiet clone -q "$CASE/origin.git" "$CASE/home/dotfiles"
   cat >"$CASE/bin/launchctl" <<'STUB'
@@ -53,7 +61,9 @@ auto_update() {
 }
 
 push_change() {
-  git_quiet -C "$CASE/seed" commit -q --allow-empty -m "$1"
+  local name="$1"
+  shift
+  git_quiet -C "$CASE/seed" commit -q --allow-empty -m "$name" "$@"
   git_quiet -C "$CASE/seed" push -q "$CASE/origin.git" main
 }
 
@@ -85,16 +95,31 @@ test_agent_install_is_idempotent_and_uninstall_removes_it() {
 
 test_run_fast_forwards_and_installs() {
   new_repo run
-  push_change second
+  push_change second -S
   auto_update --run
   [[ "$(git -C "$CASE/home/dotfiles" log -1 --format=%s)" == second ]] || fail "run did not fast-forward"
   grep -q '^install  stdin=0$' "$INSTALL_LOG" || fail "run did not install non-interactively"
   update_log | grep -q 'done' || fail "run did not log completion"
 }
 
+test_run_rejects_untrusted_updates() {
+  new_repo untrusted
+  push_change unsigned
+  if auto_update --run; then fail "unsigned update was accepted"; fi
+  update_log | grep -q 'fail: untrusted update' || fail "signature refusal was not logged"
+  [[ "$(git -C "$CASE/home/dotfiles" log -1 --format=%s)" == seed ]] || fail "unsigned update moved HEAD"
+  [[ ! -s "$INSTALL_LOG" ]] || fail "unsigned update invoked the installer"
+
+  /usr/bin/ssh-keygen -qt ed25519 -N '' -f "$CASE/other"
+  git_quiet -C "$CASE/seed" -c user.signingkey="$CASE/other" commit -q -S --allow-empty -m other-signer
+  git_quiet -C "$CASE/seed" push -q "$CASE/origin.git" main
+  if auto_update --run; then fail "signature from an untrusted key was accepted"; fi
+  [[ "$(git -C "$CASE/home/dotfiles" log -1 --format=%s)" == seed ]] || fail "untrusted signer moved HEAD"
+}
+
 test_run_skips_dirty_tree_and_other_branches() {
   new_repo skip
-  push_change second
+  push_change second -S
   printf 'local\n' >>"$CASE/home/dotfiles/install.sh"
   auto_update --run
   update_log | grep -q 'skip: working tree has local changes' || fail "dirty tree was not skipped"
@@ -124,15 +149,27 @@ test_piped_install_clones_then_runs_the_checkout() {
   [[ -f "$CASE/home/dotfiles/utilities/auto-update.sh" ]] || fail "bootstrap did not clone into ~/dotfiles"
   grep -q '^install --dry-run stdin=0$' "$INSTALL_LOG" || fail "bootstrap did not exec the checkout with its args"
 
-  push_change second
+  push_change second -S
   HOME="$CASE/home" DOTFILES_REPO_URL="$CASE/origin.git" \
     /bin/bash -s <"$REPO_ROOT/install.sh" >/dev/null
   [[ "$(git -C "$CASE/home/dotfiles" log -1 --format=%s)" == second ]] || fail "bootstrap did not update the existing checkout"
 }
 
+test_piped_install_rejects_unsigned_clone() {
+  new_repo bootstrap-untrusted
+  push_change unsigned
+  if HOME="$CASE/home" DOTFILES_REPO_URL="$CASE/origin.git" DOTFILES_TARGET="$CASE/new" \
+    /bin/bash -s <"$REPO_ROOT/install.sh" >/dev/null 2>&1; then
+    fail "bootstrap accepted an unsigned commit"
+  fi
+  [[ ! -e "$CASE/new" && ! -s "$INSTALL_LOG" ]] || fail "failed clone left a checkout or invoked the installer"
+}
+
 test_agent_install_is_idempotent_and_uninstall_removes_it
 test_run_fast_forwards_and_installs
+test_run_rejects_untrusted_updates
 test_run_skips_dirty_tree_and_other_branches
 test_run_skips_when_another_run_holds_the_lock
 test_piped_install_clones_then_runs_the_checkout
+test_piped_install_rejects_unsigned_clone
 printf '%s\n' 'PASS: auto-update tests'

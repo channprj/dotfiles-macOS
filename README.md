@@ -22,9 +22,9 @@ curl -fsL dotfiles.chann.dev/install.sh | bash
 ```
 
 저장소 밖에서 실행된 `install.sh`는 `~/dotfiles`가 없으면 clone하고, 이미 있으면
-`main`이고 로컬 변경이 없을 때만 fast-forward pull한 뒤 그 checkout의
-`install.sh`를 같은 옵션으로 실행합니다. 질문하지 않으므로 파이프 실행에서도
-멈추지 않습니다. git이 없으면 Xcode Command Line Tools 설치 창을 띄우고 멈추니,
+로컬 변경이 없는 `main`만 fast-forward합니다. 새로 받아 실행할 커밋은 checkout 전에
+SSH 서명을 검증합니다. 검증을 통과하면 checkout의 `install.sh`를 같은 옵션으로
+실행합니다. git이 없으면 Xcode Command Line Tools 설치 창을 띄우고 멈추니,
 설치를 마친 뒤 다시 실행하세요. 위치와 원격은 `DOTFILES_TARGET`,
 `DOTFILES_REPO_URL`로 바꿀 수 있습니다.
 
@@ -94,6 +94,11 @@ SSH 키를 공개 키 지문으로 찾아 OpenSSH 형식으로 가져옵니다. 
 
 - 로컬 변경이 있거나 `main`이 아니거나 fast-forward가 안 되면 아무것도 바꾸지 않고
   건너뜁니다. 동시에 두 번 돌지 않습니다.
+- 업데이트할 커밋의 SSH 서명을 검증한 후 checkout을 갱신합니다. 기본 허용 서명자
+  파일은 `~/.local/state/dotfiles/update-allowed-signers`에 처음 한 번 만듭니다.
+  포크나 서명 키 교체에는 checkout 밖의 본인 소유 allowed-signers 파일을 사용하세요.
+  수동 부트스트랩과 업데이트에는 `DOTFILES_UPDATE_SIGNERS_FILE`로 지정할 수 있고,
+  예약 업데이트는 기본 경로의 파일을 읽습니다.
 - 로그: `~/Library/Logs/dotfiles/auto-update.log`
 
 ```sh

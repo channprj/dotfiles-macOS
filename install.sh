@@ -23,10 +23,60 @@
 set -o pipefail
 umask 077
 
+verify_dotfiles_update() (
+  local checkout="$1" commit="$2"
+  local signers="${DOTFILES_UPDATE_SIGNERS_FILE:-$HOME/.local/state/dotfiles/update-allowed-signers}"
+  local checkout_path="" signers_parent="" mode=""
+
+  [[ "$commit" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ && "$signers" == /* ]] || return 1
+  checkout_path="$(CDPATH='' cd -P -- "$checkout" && pwd)" || return 1
+  if [[ ! -e "$signers" && ! -L "$signers" && -z "${DOTFILES_UPDATE_SIGNERS_FILE:-}" ]]; then
+    mkdir -p -- "$(dirname -- "$signers")" || return 1
+  fi
+  signers_parent="$(CDPATH='' cd -P -- "$(dirname -- "$signers")" && pwd)" || return 1
+  if [[ "$signers_parent/" == "$checkout_path/"* ]]; then
+    printf '%s\n' 'error: update signers must be stored outside the checkout' >&2
+    return 1
+  fi
+  if [[ ! -e "$signers" && ! -L "$signers" && -z "${DOTFILES_UPDATE_SIGNERS_FILE:-}" ]]; then
+    set -o noclobber
+    printf '%s\n' 'channprj namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOh+5JQWiI/1XEvMphsob+EePwp9LVthsLVvJ6RqVDYp' >"$signers" || return 1
+  fi
+  if [[ ! -f "$signers" || -L "$signers" || ! -O "$signers" ]] ||
+    ! mode="$(stat -f '%Lp' "$signers")" || (( (8#$mode & 022) != 0 )); then
+    printf 'error: unsafe update signers file %s\n' "$signers" >&2
+    return 1
+  fi
+  git -C "$checkout" \
+    -c gpg.ssh.allowedSignersFile="$signers" -c gpg.ssh.program=/usr/bin/ssh-keygen \
+    -c gpg.minTrustLevel=fully -c gpg.openpgp.program=/usr/bin/false \
+    -c gpg.x509.program=/usr/bin/false verify-commit "$commit"
+)
+
+if [[ "${1:-}" == --verify-update ]]; then
+  [[ "$#" == 3 ]] || exit 2
+  verify_dotfiles_update "$2" "$3"
+  exit $?
+fi
+
+bootstrap_clone() (
+  local repo_url="$1" target="$2" staging="" commit=""
+
+  mkdir -p -- "$(dirname -- "$target")" || return 1
+  staging="$(mktemp -d "$target.bootstrap.XXXXXX")" || return 1
+  trap 'if [[ -d "$staging" ]]; then rm -rf -- "$staging"; fi' EXIT
+  git clone --quiet --no-checkout --branch main -- "$repo_url" "$staging" </dev/null || return 1
+  commit="$(git -C "$staging" rev-parse --verify HEAD)" || return 1
+  verify_dotfiles_update "$staging" "$commit" || return 1
+  git -C "$staging" checkout --quiet --force main || return 1
+  mv -hn "$staging" "$target" && [[ ! -d "$staging" ]]
+)
+
 bootstrap_checkout() {
   local here=""
   local repo_url="${DOTFILES_REPO_URL:-https://github.com/channprj/dotfiles-macOS.git}"
   local target="${DOTFILES_TARGET:-$HOME/dotfiles}"
+  local commit=""
 
   if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
     here="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -47,19 +97,23 @@ bootstrap_checkout() {
     exit 1
   fi
 
+  export GIT_TERMINAL_PROMPT=0
   if [[ -d "$target/.git" ]]; then
-    if [[ "$(git -C "$target" symbolic-ref --quiet --short HEAD)" == main &&
-      -z "$(git -C "$target" status --porcelain --untracked-files=no)" ]]; then
-      GIT_TERMINAL_PROMPT=0 git -C "$target" pull --ff-only --quiet origin main </dev/null ||
-        printf 'warning: could not fast-forward %s; installing the current checkout\n' "$target" >&2
-    else
-      printf 'warning: %s has local changes or is not on main; skipping pull\n' "$target" >&2
+    if [[ "$(git -C "$target" symbolic-ref --quiet --short HEAD)" != main ||
+      -n "$(git -C "$target" status --porcelain)" ]]; then
+      printf 'error: %s must be a clean main checkout to bootstrap\n' "$target" >&2
+      exit 1
     fi
-  elif [[ -e "$target" ]]; then
+    git -C "$target" fetch --quiet origin refs/heads/main </dev/null || exit 1
+    commit="$(git -C "$target" rev-parse --verify 'FETCH_HEAD^{commit}')" || exit 1
+    git -C "$target" merge-base --is-ancestor HEAD "$commit" || exit 1
+    verify_dotfiles_update "$target" "$commit" || exit 1
+    git -C "$target" merge --ff-only --quiet "$commit" || exit 1
+  elif [[ -e "$target" || -L "$target" ]]; then
     printf 'error: %s exists but is not a git checkout\n' "$target" >&2
     exit 1
   else
-    GIT_TERMINAL_PROMPT=0 git clone --quiet "$repo_url" "$target" </dev/null || exit 1
+    bootstrap_clone "$repo_url" "$target" || exit 1
   fi
 
   # Piped from curl, stdin is the rest of this script; never hand it on.
