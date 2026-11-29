@@ -1,11 +1,15 @@
 # shellcheck shell=bash
 
 GITHUB_SSH_KEY="$HOME/.ssh/id_ed25519-github"
+GITHUB_SSH_FINGERPRINT="${DOTFILES_GITHUB_SSH_FINGERPRINT:-SHA256:Jgif6ev+unIYD8PHk0lBd3e76qQM/6Km6ES/oiEQQdo}"
+
+github_signing_key_present() {
+  [[ -f "$GITHUB_SSH_KEY" && -f "$GITHUB_SSH_KEY.pub" ]]
+}
 
 github_signing_key_needed() {
   [[ "${DOTFILES_SKIP_GITHUB_SIGNING_KEY:-0}" != 1 &&
-    "${DOTFILES_AUTO_UPDATE_RUN:-0}" != 1 &&
-    ! ( -f "$GITHUB_SSH_KEY" && -f "$GITHUB_SSH_KEY.pub" ) ]]
+    "${DOTFILES_AUTO_UPDATE_RUN:-0}" != 1 ]] && ! github_signing_key_present
 }
 
 github_signing_fingerprint() {
@@ -13,6 +17,30 @@ github_signing_fingerprint() {
 
   key="$(/usr/bin/ssh-keygen -lf "$1" 2>/dev/null)" || return 1
   awk '{print $2}' <<<"$key"
+}
+
+check_existing_github_signing_key() {
+  local mode="" public_fingerprint="" private_fingerprint=""
+
+  if [[ -L "$GITHUB_SSH_KEY" || -L "$GITHUB_SSH_KEY.pub" || ! -O "$GITHUB_SSH_KEY" ]]; then
+    warn "existing GitHub SSH key has unexpected ownership or uses a symlink"
+    return
+  fi
+  if ! mode="$(stat -f '%Lp' "$GITHUB_SSH_KEY")" || (( (8#$mode & 077) != 0 )); then
+    warn "existing GitHub SSH private key permissions should be 0600 or stricter"
+    return
+  fi
+  if ! public_fingerprint="$(github_signing_fingerprint "$GITHUB_SSH_KEY.pub")" ||
+    [[ "$public_fingerprint" != "$GITHUB_SSH_FINGERPRINT" ]]; then
+    warn "existing GitHub SSH public key does not match the expected fingerprint"
+    return
+  fi
+  if ! private_fingerprint="$(/usr/bin/ssh-keygen -y -P '' -f "$GITHUB_SSH_KEY" 2>/dev/null |
+    github_signing_fingerprint /dev/stdin)"; then
+    warn "could not verify the existing GitHub SSH private key without unlocking it"
+  elif [[ "$private_fingerprint" != "$public_fingerprint" ]]; then
+    warn "existing GitHub SSH private and public keys do not match"
+  fi
 }
 
 github_signing_op_supported() {
@@ -77,7 +105,7 @@ find_github_signing_key() {
 install_github_signing_key() (
   local public_key="$GITHUB_SSH_KEY.pub"
   local ssh_dir="${GITHUB_SSH_KEY%/*}"
-  local expected_fingerprint="${DOTFILES_GITHUB_SSH_FINGERPRINT:-SHA256:Jgif6ev+unIYD8PHk0lBd3e76qQM/6Km6ES/oiEQQdo}"
+  local expected_fingerprint="$GITHUB_SSH_FINGERPRINT"
   local account="${OP_ACCOUNT:-my.1password.com}"
   local op_cli="" reference="" stage="" mode="" private_key=""
 

@@ -80,6 +80,7 @@ SSH 키를 공개 키 지문으로 찾아 OpenSSH 형식으로 가져옵니다. 
 `op`가 없거나 2.22 미만이면 Homebrew로 1Password CLI를 설치하거나 업데이트합니다.
 키 이름이나 보관함 이름을 바꿔도 지문이 같으면 찾을 수 있습니다. 기존 파일은
 보존하고, 공개 키만 없으면 로컬 개인 키에서 생성합니다.
+기존 키 쌍의 권한이나 지문에 문제가 있으면 파일을 건드리지 않고 경고합니다.
 
 다른 계정은 `OP_ACCOUNT`, 교체한 키의 지문은 `DOTFILES_GITHUB_SSH_FINGERPRINT`로
 지정할 수 있습니다. vault 접근을 건너뛰려면 `DOTFILES_SKIP_GITHUB_SIGNING_KEY=1`을
