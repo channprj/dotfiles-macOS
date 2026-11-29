@@ -88,6 +88,22 @@ dotfiles_validate_relative_path() {
   fi
 }
 
+dotfiles_directory_path() (
+  local path="$1" suffix="" name=""
+
+  while [[ ! -d "$path" ]]; do
+    dotfiles_path_exists "$path" && return 1
+    name="${path##*/}"
+    [[ -n "$name" && "$name" != . && "$name" != .. ]] || return 1
+    suffix="/$name$suffix"
+    path="${path%/*}"
+    path="${path:-/}"
+  done
+  CDPATH='' cd -P -- "$path" || return 1
+  path="${PWD%/}$suffix"
+  printf '%s\n' "${path:-/}"
+)
+
 dotfiles_validate_backup_root() {
   local probe="$BACKUP_ROOT"
   local parent=""
@@ -118,23 +134,49 @@ dotfiles_validate_backup_root() {
     err "backup root parent is not writable: $probe"
     return 1
   fi
+  DOTFILES_HOME_PHYSICAL="$(dotfiles_directory_path "$HOME")" || return 1
+  DOTFILES_BACKUP_PHYSICAL="$(dotfiles_directory_path "$BACKUP_ROOT")" || return 1
+  if [[ "$DOTFILES_BACKUP_PHYSICAL" == / || "$DOTFILES_BACKUP_PHYSICAL" == "$DOTFILES_HOME_PHYSICAL" ]]; then
+    err "unsafe resolved backup root: $DOTFILES_BACKUP_PHYSICAL"
+    return 1
+  fi
 }
 
 dotfiles_check_backup_overlap() {
   local destination="$1"
+  local parent="" physical_destination=""
 
-  case "$BACKUP_ROOT/" in
-    "$destination/"*)
-      err "backup root is inside managed destination: $destination"
-      return 1
-      ;;
-  esac
-  case "$destination/" in
-    "$BACKUP_ROOT/"*)
-      err "managed destination is inside backup root: $destination"
-      return 1
-      ;;
-  esac
+  parent="$(dotfiles_directory_path "${destination%/*}")" || {
+    err "could not resolve the destination parent: $destination"
+    return 1
+  }
+  if [[ "$parent/" != "$DOTFILES_HOME_PHYSICAL/"* ]]; then
+    err "destination parent escapes HOME: $destination"
+    return 1
+  fi
+  physical_destination="${parent%/}/${destination##*/}"
+
+  if [[ "$BACKUP_ROOT/" == "$destination/"* || "$DOTFILES_BACKUP_PHYSICAL/" == "$physical_destination/"* ]]; then
+    err "backup root is inside managed destination: $destination"
+    return 1
+  fi
+  if [[ "$destination/" == "$BACKUP_ROOT/"* || "$physical_destination/" == "$DOTFILES_BACKUP_PHYSICAL/"* ]]; then
+    err "managed destination is inside backup root: $destination"
+    return 1
+  fi
+}
+
+dotfiles_check_backup_parent() {
+  local base="$1" path="$2" physical="" parent=""
+
+  if [[ ! -L "$base" ]] &&
+    physical="$(dotfiles_directory_path "$base")" &&
+    parent="$(dotfiles_directory_path "${path%/*}")" &&
+    [[ "$parent/" == "$physical/"* ]]; then
+    return 0
+  fi
+  err "backup parent escapes its storage directory: $path"
+  return 1
 }
 
 dotfiles_validate_platform() {
@@ -150,6 +192,11 @@ dotfiles_secure_backup_root() {
       err "could not create backup root: $BACKUP_ROOT"
       return 1
     }
+  fi
+  if [[ -L "$BACKUP_ROOT" || -L "$BACKUP_ROOT/installations" ]] ||
+    [[ "$(dotfiles_directory_path "$BACKUP_ROOT")" != "$DOTFILES_BACKUP_PHYSICAL" ]]; then
+    err "backup root changed or contains a symlinked installations directory: $BACKUP_ROOT"
+    return 1
   fi
   chmod 0700 "$BACKUP_ROOT" || {
     err "could not secure backup root: $BACKUP_ROOT"
@@ -259,7 +306,8 @@ dotfiles_resolve_active_installation() {
     err "active receipt pointer has an invalid installation id: $ACTIVE_INSTALL_ID"
     return 1
   fi
-  if [[ ! -d "$ACTIVE_INSTALL_DIR" || ! -f "$ACTIVE_INSTALL_DIR/manifest.tsv" ]]; then
+  if [[ -L "$BACKUP_ROOT/installations" || -L "$ACTIVE_INSTALL_DIR" ||
+    -L "$ACTIVE_INSTALL_DIR/manifest.tsv" || ! -d "$ACTIVE_INSTALL_DIR" || ! -f "$ACTIVE_INSTALL_DIR/manifest.tsv" ]]; then
     err "active receipt is incomplete: $ACTIVE_INSTALL_DIR"
     return 1
   fi

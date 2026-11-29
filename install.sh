@@ -1054,6 +1054,7 @@ apply_plan() {
   while (( index < ${#PLAN_DESTINATIONS[@]} )); do
     action="${PLAN_ACTIONS[$index]}"
     destination_absolute="$HOME/${PLAN_DESTINATIONS[$index]}"
+    dotfiles_check_backup_overlap "$destination_absolute" || return 1
     backup_absolute="-"
     if [[ "${PLAN_BACKUPS[$index]}" != - ]]; then
       backup_absolute="$INSTALL_DIR/${PLAN_BACKUPS[$index]}"
@@ -1063,6 +1064,7 @@ apply_plan() {
       unchanged | adopt | pass)
         ;;
       backup-link)
+        dotfiles_check_backup_parent "$INSTALL_DIR/originals" "$backup_absolute" || return 1
         backup_parent="$(dirname -- "$backup_absolute")"
         mkdir -p "$backup_parent" || return 1
         chmod 0700 "$INSTALL_DIR/originals" "$backup_parent" 2>/dev/null || true
@@ -1094,6 +1096,7 @@ apply_plan() {
         ;;
       overwrite)
         backup_absolute="$INSTALL_DIR/displaced/${PLAN_DESTINATIONS[$index]}"
+        dotfiles_check_backup_parent "$INSTALL_DIR/displaced" "$backup_absolute" || return 1
         backup_parent="$(dirname -- "$backup_absolute")"
         mkdir -p "$backup_parent" || return 1
         chmod 0700 "$INSTALL_DIR/displaced" "$backup_parent" 2>/dev/null || true
