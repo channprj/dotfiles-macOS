@@ -152,6 +152,7 @@ validate_original_backup() {
     return 1
   }
   backup_absolute="$ACTIVE_INSTALL_DIR/$backup_path"
+  dotfiles_check_backup_parent "$ACTIVE_INSTALL_DIR/originals" "$backup_absolute" || return 1
   if ! dotfiles_path_exists "$backup_absolute"; then
     err "original backup is missing: $backup_absolute"
     return 1
@@ -274,9 +275,11 @@ apply_uninstall() {
 
   while (( index < ${#MANIFEST_DESTINATIONS[@]} )); do
     destination_absolute="$HOME/${MANIFEST_DESTINATIONS[$index]}"
+    dotfiles_check_backup_overlap "$destination_absolute" || return 1
     backup_absolute="-"
     if [[ "${MANIFEST_BACKUPS[$index]}" != - ]]; then
       backup_absolute="$ACTIVE_INSTALL_DIR/${MANIFEST_BACKUPS[$index]}"
+      dotfiles_check_backup_parent "$ACTIVE_INSTALL_DIR/originals" "$backup_absolute" || return 1
     fi
 
     unlink "$destination_absolute" || return 1

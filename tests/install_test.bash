@@ -717,6 +717,39 @@ test_unsafe_backup_roots_are_rejected() {
     fail "backup root nested in a managed target should fail"
   fi
   [[ ! -e "$CASE_HOME/.config" ]] || fail "unsafe backup preflight mutated HOME"
+
+  mkdir -p "$CASE_HOME/.config/nvim"
+  ln -s "$CASE_HOME/.config/nvim" "$CASE_ROOT/backup-alias"
+  if HOME="$CASE_HOME" DOTFILES_BACKUP_DIR="$CASE_ROOT/backup-alias/receipt" \
+    "$REPO_ROOT/install.sh" --dry-run >/dev/null 2>&1; then
+    fail "physically overlapping backup root should fail"
+  fi
+  [[ ! -e "$CASE_HOME/.config/nvim/receipt" ]] || fail "overlap check created a backup root"
+}
+
+test_restore_rejects_external_parent() {
+  local install_dir=""
+
+  new_case external-destination-parent
+  mkdir -p "$CASE_ROOT/outside/nvim"
+  ln -s "$CASE_ROOT/outside" "$CASE_HOME/.config"
+  if install_case >/dev/null 2>&1; then
+    fail "install accepted a destination outside HOME"
+  fi
+  [[ ! -e "$CASE_BACKUP" && -d "$CASE_ROOT/outside/nvim" ]] || fail "install mutated an external path"
+
+  unlink "$CASE_HOME/.config"
+  mkdir -p "$CASE_HOME/.config/nvim"
+  printf '%s\n' original >"$CASE_HOME/.config/nvim/marker"
+  install_case >/dev/null
+  install_dir="$(active_install_dir)"
+  mv "$CASE_HOME/.config" "$CASE_ROOT/moved-config"
+  ln -s "$CASE_ROOT/moved-config" "$CASE_HOME/.config"
+  if uninstall_case >/dev/null 2>&1; then
+    fail "uninstall accepted a destination outside HOME"
+  fi
+  [[ -L "$CASE_ROOT/moved-config/nvim" && -L "$CASE_BACKUP/active" ]] || fail "uninstall mutated an external path"
+  assert_eq original "$(<"$install_dir/originals/.config/nvim/marker")" "backup was changed"
 }
 
 test_uninstall_without_active_receipt_is_idempotent() {
@@ -937,6 +970,7 @@ test_uninstall_conflict_is_zero_mutation
 test_uninstall_failure_restores_active_installation
 test_live_stale_locks_and_incomplete_receipts_block
 test_unsafe_backup_roots_are_rejected
+test_restore_rejects_external_parent
 test_uninstall_without_active_receipt_is_idempotent
 test_existing_zsh_welcome_is_left_in_place
 test_replaced_managed_zsh_welcome_does_not_stop_install
