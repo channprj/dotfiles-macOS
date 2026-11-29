@@ -175,9 +175,8 @@ run_update() {
   log "start: $DOTFILES_DIR"
   cd "$DOTFILES_DIR"
   export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/usr/bin/false
-  # launchd starts with a bare PATH. Use the login shell's PATH so install.sh
-  # finds CLIs in ~/.local/bin and does not reinstall them (their installers
-  # append PATH lines to the linked ~/.zprofile and ~/.zshrc).
+  # launchd starts with a bare PATH. The login shell also exposes tools
+  # installed in user-specific locations.
   login_path="$(/bin/zsh -lc 'printf %s "$PATH"' </dev/null 2>/dev/null || true)"
   [[ -z "$login_path" ]] || export PATH="$login_path"
 

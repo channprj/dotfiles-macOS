@@ -148,6 +148,7 @@ MISSING_SCRIPT_SHELLS=()
 TOOL_FAILURE_NAMES=()
 TOOL_FAILURE_LOGS=()
 TOOL_LOG_DIR=""
+GROK_CONFIG_SAVE_DIR=""
 BREW_MISSING=0
 
 # shellcheck source=lib/links.sh
@@ -161,6 +162,7 @@ usage() {
 }
 
 cleanup() {
+  restore_grok_config
   dotfiles_release_lock
 }
 trap cleanup EXIT
@@ -770,11 +772,39 @@ install_one_brew_tool() {
   record_tool_failure "$name" "$log"
 }
 
+save_grok_config() {
+  local config="$HOME/.grok/config.toml"
+
+  if [[ -f "$config" || -L "$config" ]]; then
+    # The Grok installer rewrites its config, including when it is a symlink.
+    GROK_CONFIG_SAVE_DIR="$(mktemp -d "$HOME/.grok/.dotfiles-install.XXXXXX")" || return 1
+    mv -h "$config" "$GROK_CONFIG_SAVE_DIR/original" || return 1
+  fi
+}
+
+restore_grok_config() {
+  local config="$HOME/.grok/config.toml"
+  local original="$GROK_CONFIG_SAVE_DIR/original"
+
+  [[ -n "$GROK_CONFIG_SAVE_DIR" ]] || return 0
+  if dotfiles_path_exists "$original"; then
+    if [[ -d "$config" && ! -L "$config" ]] || ! mv -fh "$original" "$config"; then
+      err "could not restore Grok config; original saved at $original"
+      return 1
+    fi
+  fi
+  rmdir "$GROK_CONFIG_SAVE_DIR" || return 1
+  GROK_CONFIG_SAVE_DIR=""
+}
+
 install_one_script_tool() {
   local name="$1"
   local url="$2"
   local shell_name="$3"
   local log="$4"
+  local status=0
+  local installer_env=("DOTFILES_TOOL_NAME=$name")
+  local installer_args=()
 
   if ! command -v curl >/dev/null 2>&1; then
     printf '%s\n' "curl is not installed" >"$log"
@@ -786,7 +816,26 @@ install_one_script_tool() {
     record_tool_failure "$name" "$log"
     return 0
   fi
-  if DOTFILES_TOOL_NAME="$name" curl -fsSL "$url" 2>>"$log" | DOTFILES_TOOL_NAME="$name" "$shell_name" >>"$log" 2>&1; then
+  case "$name" in
+    grok)
+      save_grok_config || return 1
+      # Dotfiles already set up Grok's PATH and completions.
+      installer_env+=("SHELL=")
+      ;;
+    codex)
+      # The default bin directory is already in the managed shell's PATH.
+      if [[ -z "${CODEX_INSTALL_DIR:-}" ]]; then
+        installer_env+=("PATH=$PATH:$HOME/.local/bin")
+      fi
+      ;;
+    opencode) installer_args=(-s -- --no-modify-path) ;;
+  esac
+  DOTFILES_TOOL_NAME="$name" curl -fsSL "$url" 2>>"$log" |
+    env "${installer_env[@]}" "$shell_name" "${installer_args[@]}" >>"$log" 2>&1 || status=$?
+  if [[ "$name" == grok ]]; then
+    restore_grok_config || return 1
+  fi
+  if (( status == 0 )); then
     cat "$log"
     return 0
   fi
@@ -822,7 +871,7 @@ install_missing_tools() {
       "${MISSING_SCRIPT_NAMES[$index]}" \
       "${MISSING_SCRIPT_URLS[$index]}" \
       "${MISSING_SCRIPT_SHELLS[$index]}" \
-      "$TOOL_LOG_DIR/${MISSING_SCRIPT_NAMES[$index]}.log"
+      "$TOOL_LOG_DIR/${MISSING_SCRIPT_NAMES[$index]}.log" || return 1
     index=$((index + 1))
   done
 }
@@ -1243,13 +1292,19 @@ apply_auto_update_agent() {
   "$script" || warn "could not load the auto-update LaunchAgent"
 }
 
-ensure_brew_path() {
+ensure_tool_path() {
   local dir=""
 
-  [[ -n "${DOTFILES_TEST_BREW_STATE:-}" ]] && return 0
-  for dir in /opt/homebrew/bin /usr/local/bin; do
+  if [[ -z "${DOTFILES_TEST_BREW_STATE:-}" ]]; then
+    for dir in /opt/homebrew/bin /usr/local/bin; do
+      if [[ -d "$dir" && ":$PATH:" != *":$dir:"* ]]; then
+        PATH="$dir:$PATH"
+      fi
+    done
+  fi
+  for dir in "$HOME/.local/bin" "$HOME/.opencode/bin" "$HOME/.grok/bin"; do
     if [[ -d "$dir" && ":$PATH:" != *":$dir:"* ]]; then
-      PATH="$dir:$PATH"
+      PATH="$PATH:$dir"
     fi
   done
 }
@@ -1262,7 +1317,7 @@ main() {
     usage >&2
     return 2
   }
-  ensure_brew_path
+  ensure_tool_path
   dotfiles_validate_platform || return 1
   [[ -d "$HOME" && "$HOME" == /* ]] || {
     err "HOME must be an existing absolute directory: $HOME"

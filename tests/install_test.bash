@@ -121,9 +121,13 @@ test_installs_only_missing_zsh_plugins_and_is_idempotent() {
   [[ "$output" == *"FAKE_CURL_INSTALL https://x.ai/cli/install.sh"* ]] ||
     fail "the installer did not install grok from its official script"
 
+  mkdir -p "$CASE_HOME/.grok/bin"
+  mv "$CASE_BIN/grok" "$CASE_HOME/.grok/bin/grok"
   output="$(install_case)"
   [[ "$output" != *"FAKE_BREW_INSTALL"* ]] ||
     fail "an idempotent install retried Zsh plugin installation"
+  [[ "$output" != *"FAKE_CURL_INSTALL https://x.ai/cli/install.sh"* ]] ||
+    fail "an idempotent install missed Grok in its default bin directory"
 
   uninstall_case >/dev/null
 }
@@ -249,8 +253,9 @@ test_default_install_manages_grok_config() {
   mkdir -p "$CASE_HOME/.grok"
   printf '%s\n' original-grok-config >"$CASE_HOME/.grok/config.toml"
   printf '%s\n' original-grok-statusline >"$CASE_HOME/.grok/statusline.sh"
+  printf '%s\n' original-zshrc >"$CASE_HOME/.zshrc"
 
-  install_case >/dev/null
+  SHELL=/bin/zsh DOTFILES_TEST_GROK_CONFIG=1 install_case >/dev/null
   manifest="$(active_install_dir)/manifest.tsv"
   [[ -L "$CASE_HOME/.grok/config.toml" ]] || fail "Grok config was not linked by default"
   assert_eq "$REPO_ROOT/grok/config.toml" \
@@ -274,6 +279,7 @@ test_default_install_manages_grok_config() {
   assert_eq original-grok-statusline \
     "$(<"$CASE_HOME/.grok/statusline.sh")" \
     "original Grok status line was not restored"
+  assert_eq original-zshrc "$(<"$CASE_HOME/.zshrc")" "Grok setup edited the original zshrc"
 }
 
 test_grok_install_creates_config_before_linking() {
@@ -292,6 +298,31 @@ test_grok_install_creates_config_before_linking() {
   uninstall_case >/dev/null
   assert_eq $'[cli]\ninstaller = "internal"' "$(<"$CASE_HOME/.grok/config.toml")" \
     "uninstall did not restore the generated Grok config"
+}
+
+test_grok_reinstall_preserves_managed_config_on_failure() {
+  local source_repo="$REPO_ROOT"
+  local status=0
+
+  new_case grok-reinstall
+  local REPO_ROOT="$CASE_ROOT/repo"
+  cp -R "$source_repo" "$REPO_ROOT"
+  install_case >/dev/null
+  rm "$CASE_BIN/grok"
+
+  SHELL=/bin/zsh DOTFILES_TEST_GROK_CONFIG=1 DOTFILES_TEST_GROK_FAIL_AFTER_CONFIG=1 \
+    install_case >/dev/null 2>&1 || status=$?
+  assert_eq 1 "$status" "Grok tool failure exit status"
+  assert_eq "$REPO_ROOT/grok/config.toml" "$(readlink "$CASE_HOME/.grok/config.toml")" \
+    "failed Grok setup removed the managed symlink"
+  cmp -s "$REPO_ROOT/grok/config.toml" "$source_repo/grok/config.toml" ||
+    fail "failed Grok setup edited the managed config"
+  cmp -s "$REPO_ROOT/sh/.zshrc" "$source_repo/sh/.zshrc" ||
+    fail "failed Grok setup edited the managed zshrc"
+
+  SHELL=/bin/zsh DOTFILES_TEST_GROK_CONFIG=1 install_case >/dev/null
+  uninstall_case >/dev/null
+  [[ ! -e "$CASE_HOME/.grok/config.toml" ]] || fail "Grok reinstall created a new original"
 }
 
 test_default_install_manages_herdr_config() {
@@ -789,6 +820,7 @@ test_default_install_restores_every_original_kind
 test_default_install_links_zed_keymap
 test_default_install_manages_grok_config
 test_grok_install_creates_config_before_linking
+test_grok_reinstall_preserves_managed_config_on_failure
 test_default_install_manages_herdr_config
 test_default_install_manages_rex_config
 test_uninstall_dry_run_explains_restore_paths
