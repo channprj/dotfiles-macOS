@@ -61,6 +61,7 @@ DOTFILES_WELCOME_SELF_CHECK=1 /bin/zsh -c 'source sh/.zsh-welcome'
 /bin/bash tests/iterm_session_restore_test.bash
 /bin/bash tests/auto_update_test.bash
 /bin/bash tests/lazyvim_test.sh
+python3 -B tests/grok_statusline_test.py
 python3 -B agents/install_skills.py self-test
 
 printf '%s\n' 'PASS: all deterministic dotfiles tests passed'

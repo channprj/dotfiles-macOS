@@ -18,6 +18,11 @@ AUTH = Path.home() / ".grok" / "auth.json"
 URL = "https://cli-chat-proxy.grok.com/v1/billing?format=credits"
 
 
+class NoBillingRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def load_payload():
     raw = sys.stdin.read()
     if not raw.strip():
@@ -57,7 +62,8 @@ def fetch_weekly():
             "x-grok-client-identifier": "grok-shell",
         },
     )
-    with urllib.request.urlopen(req, timeout=8) as resp:
+    opener = urllib.request.build_opener(NoBillingRedirects())
+    with opener.open(req, timeout=8) as resp:
         body = json.loads(resp.read().decode())
     config = body.get("config") or {}
     percent = config.get("creditUsagePercent")
