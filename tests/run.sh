@@ -20,6 +20,7 @@ bash_files=(
   lib/links.sh
   lib/transaction.sh
   lib/github-signing-key.sh
+  lib/vendor-installer.sh
   scripts/check-secrets.sh
   tests/install_test.bash
   tests/iterm_session_restore_test.bash

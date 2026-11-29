@@ -63,38 +63,40 @@ synthetic_claude() {
 (( $+aliases[update-agents] )) && unalias update-agents
 update-agents() {
   emulate -L zsh
-  setopt pipefail
+  zmodload zsh/parameter || return 1
+  local installer_helper="${${functions_source[update-agents]}:A:h:h}/lib/vendor-installer.sh"
+  source "$installer_helper" || return 1
 
   local update_failed=0
 
   if command -v claude >/dev/null 2>&1; then
     claude update
   else
-    curl -fsSL https://claude.ai/install.sh | bash
+    run_vendor_installer https://claude.ai/install.sh bash
   fi || update_failed=1
 
   if command -v agy >/dev/null 2>&1; then
     agy update
   else
-    curl -fsSL https://antigravity.google/cli/install.sh | bash
+    run_vendor_installer https://antigravity.google/cli/install.sh bash
   fi || update_failed=1
 
   if command -v codex >/dev/null 2>&1; then
     codex update
   else
-    curl -fsSL https://chatgpt.com/codex/install.sh | sh
+    run_vendor_installer https://chatgpt.com/codex/install.sh sh
   fi || update_failed=1
 
   if command -v grok >/dev/null 2>&1; then
     grok update
   else
-    curl -fsSL https://x.ai/cli/install.sh | bash
+    run_vendor_installer https://x.ai/cli/install.sh bash
   fi || update_failed=1
 
   if command -v opencode >/dev/null 2>&1; then
     opencode upgrade
   else
-    curl -fsSL https://opencode.ai/install | bash
+    run_vendor_installer https://opencode.ai/install bash
   fi || update_failed=1
 
   if command -v herdr >/dev/null 2>&1; then

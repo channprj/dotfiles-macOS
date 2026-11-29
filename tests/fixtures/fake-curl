@@ -3,19 +3,28 @@
 set -euo pipefail
 
 url=""
+output=""
+next_is_output=0
 for arg in "$@"; do
+  if (( next_is_output )); then
+    output="$arg"
+    next_is_output=0
+    continue
+  fi
   case "$arg" in
+    --output) next_is_output=1 ;;
     http:* | https:*) url="$arg" ;;
   esac
 done
+[[ -n "$url" && -n "$output" ]] || exit 2
+exec >"$output"
 
 name="${DOTFILES_TOOL_NAME:-}"
 if [[ -n "$name" && ",${DOTFILES_TEST_FAIL_TOOLS:-}," == *",$name,"* ]]; then
+  printf '%s\n' 'touch "$DOTFILES_TEST_PARTIAL_SCRIPT_MARKER"'
   printf 'forced failure for %s\n' "$name" >&2
   exit 1
 fi
-[[ -n "$url" ]] || exit 2
-
 cat <<EOF
 #!/bin/sh
 set -e
