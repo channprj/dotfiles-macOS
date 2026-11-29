@@ -280,6 +280,21 @@ test_zsh_plugin_dry_run_does_not_install() {
   [[ ! -e "$CASE_BACKUP" ]] || fail "Zsh plugin dry-run created the backup root"
 }
 
+test_old_git_is_reported() {
+  local output=""
+
+  new_case git-security-baseline
+  printf '%s\n' '#!/bin/sh' 'echo "git version 2.47.0"' >"$CASE_BIN/git"
+  chmod +x "$CASE_BIN/git"
+  output="$(install_case --dry-run)"
+  [[ "$output" == *"git version 2.47.0 is below the checked security baseline"* ]] ||
+    fail "dry-run did not flag older Git"
+
+  printf '%s\n' '#!/bin/sh' 'echo "git version 2.56.1"' >"$CASE_BIN/git"
+  output="$(install_case --dry-run)"
+  [[ "$output" != *"below the checked security baseline"* ]] || fail "Git at the baseline emitted a warning"
+}
+
 test_dry_run_colors_only_for_terminals() {
   local output=""
 
@@ -962,6 +977,7 @@ test_installs_only_missing_zsh_plugins_and_is_idempotent
 test_tool_failure_keeps_linking_and_reports_the_log
 test_scheduled_update_defers_vendor_scripts
 test_zsh_plugin_dry_run_does_not_install
+test_old_git_is_reported
 test_dry_run_colors_only_for_terminals
 test_default_install_restores_every_original_kind
 test_default_install_links_zed_keymap

@@ -54,6 +54,7 @@ LFS checkout이 바로 실패합니다. LazyVim이 쓰는 `nvim`, `tree-sitter`,
 `tree-sitter-cli` 포뮬러입니다. `curl`과 C 컴파일러는 경고만 합니다. `curl`은
 Homebrew에서 keg-only이고, C 컴파일러는 Xcode Command Line Tools에 있습니다.
 `brew bundle`도 실행하지 않습니다.
+선택된 Git이 보안 점검 기준인 `2.56.1`보다 낮으면 설치 중 경고를 표시합니다.
 
 설치가 끝나면 `~/.zshrc`를 새 zsh 프로세스에서 한 번 읽습니다. `install.sh`를
 실행한 셸의 환경은 바뀌지 않습니다.
