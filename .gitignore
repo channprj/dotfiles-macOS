@@ -29,6 +29,11 @@ secrets.*
 
 # Local security audit artifacts
 .gstack/
+/.reviews/
+/.bug-hunts/
+/.diff-summaries/
+/.handoffs/
+/.research/
 
 # Vim plugins
 editor/.vim/plugged/*
