@@ -8,6 +8,7 @@ source "$REPO_ROOT/lib/links.sh"
 ALL_LINK_COUNT=$((${#LINKS_DEFAULT[@]} + ${#LINKS_TERMINAL[@]} + ${#LINKS_GNUPG[@]} + ${#LINKS_BREW[@]}))
 TEST_ROOT=$(mktemp -d /tmp/dotfiles-install-test.XXXXXX)
 trap 'rm -rf -- "$TEST_ROOT"' EXIT
+export DOTFILES_SKIP_GITHUB_SIGNING_KEY=1
 
 fail() {
   printf 'FAIL: %s\n' "$1" >&2
@@ -47,6 +48,75 @@ install_case() {
 
 uninstall_case() {
   HOME="$CASE_HOME" DOTFILES_BACKUP_DIR="$CASE_BACKUP" "$REPO_ROOT/uninstall.sh"
+}
+
+configure_fake_signing_vault() {
+  cp "$REPO_ROOT/tests/fixtures/fake-op" "$CASE_BIN/op"
+  chmod +x "$CASE_BIN/op"
+  ln -s "$(command -v jq)" "$CASE_BIN/jq"
+  /usr/bin/ssh-keygen -q -t ed25519 -N '' -f "$CASE_ROOT/signing"
+  /usr/bin/ssh-keygen -q -t ed25519 -N '' -f "$CASE_ROOT/other"
+  CASE_SIGNING_FINGERPRINT="$(/usr/bin/ssh-keygen -lf "$CASE_ROOT/signing.pub" | awk '{print $2}')"
+}
+
+install_case_with_signing() {
+  DOTFILES_SKIP_GITHUB_SIGNING_KEY=0 DOTFILES_TEST_OP_DIR="$CASE_ROOT" \
+    DOTFILES_GITHUB_SSH_FINGERPRINT="$CASE_SIGNING_FINGERPRINT" install_case "$@"
+}
+
+test_signing_key_is_found_by_fingerprint_and_preserved() {
+  local key="" output="" requests=""
+
+  new_case signing-key
+  configure_fake_signing_vault
+  key="$CASE_HOME/.ssh/id_ed25519-github"
+
+  output="$(install_case_with_signing --dry-run)"
+  [[ "$output" == *"would complete the GitHub SSH key pair"* ]] || fail "dry-run omitted the signing key"
+  [[ ! -e "$CASE_ROOT/requests" && ! -e "$CASE_HOME/.ssh" ]] || fail "dry-run accessed the vault or made SSH files"
+
+  output="$(install_case_with_signing)"
+  [[ "$output" == *"installed the GitHub SSH signing key from 1Password"* ]] || fail "signing key was not installed"
+  [[ "$output" != *"BEGIN OPENSSH PRIVATE KEY"* ]] || fail "install printed the private key"
+  cmp -s "$key" "$CASE_ROOT/signing" || fail "the wrong private key was installed"
+  assert_eq "$CASE_SIGNING_FINGERPRINT" \
+    "$(/usr/bin/ssh-keygen -lf "$key.pub" | awk '{print $2}')" "installed public key fingerprint"
+  assert_eq 600 "$(stat -f '%Lp' "$key")" "private key permissions"
+  assert_eq 700 "$(stat -f '%Lp' "$CASE_HOME/.ssh")" "SSH directory permissions"
+  if grep -Fq 'other/private key' "$CASE_ROOT/requests"; then
+    fail "install requested a private key before checking its fingerprint"
+  fi
+  requests="$(<"$CASE_ROOT/requests")"
+
+  install_case_with_signing >/dev/null
+  assert_eq "$requests" "$(<"$CASE_ROOT/requests")" "reinstall accessed 1Password for an existing pair"
+  rm "$key.pub"
+  install_case_with_signing >/dev/null
+  [[ -f "$key.pub" ]] || fail "install did not derive the missing public key"
+  assert_eq "$requests" "$(<"$CASE_ROOT/requests")" "deriving the public key accessed 1Password"
+  uninstall_case >/dev/null
+  [[ -f "$key" && -f "$key.pub" ]] || fail "uninstall removed the SSH keys"
+}
+
+test_signing_key_import_rejects_wrong_private_key() {
+  local key="" output="" status=0
+
+  new_case signing-key-conflict
+  configure_fake_signing_vault
+  mkdir -m 0700 "$CASE_HOME/.ssh"
+  key="$CASE_HOME/.ssh/id_ed25519-github"
+  cp "$CASE_ROOT/signing.pub" "$key.pub"
+
+  output="$(DOTFILES_TEST_OP_EXPORT=other install_case_with_signing 2>&1)" || status=$?
+  assert_eq 1 "$status" "wrong private key exit status"
+  [[ "$output" == *"exported 1Password private key did not match"* ]] || fail "import did not report the fingerprint mismatch"
+  [[ "$output" != *"BEGIN OPENSSH PRIVATE KEY"* && ! -e "$key" ]] || fail "the wrong private key escaped staging"
+  [[ -z "$(find "$CASE_HOME/.ssh" -name '.dotfiles-github-key.*' -print)" ]] || fail "import left temporary key files"
+  cmp -s "$key.pub" "$CASE_ROOT/signing.pub" || fail "import replaced the existing public key"
+  [[ -L "$CASE_HOME/.gitconfig" ]] || fail "signing key failure blocked the dotfile links"
+
+  install_case_with_signing >/dev/null
+  [[ -f "$key" ]] || fail "retry did not complete the SSH key pair"
 }
 
 active_install_dir() {
@@ -812,6 +882,8 @@ EOF
 }
 
 test_dry_run_and_invalid_module_do_not_mutate
+test_signing_key_is_found_by_fingerprint_and_preserved
+test_signing_key_import_rejects_wrong_private_key
 test_installs_only_missing_zsh_plugins_and_is_idempotent
 test_tool_failure_keeps_linking_and_reports_the_log
 test_zsh_plugin_dry_run_does_not_install

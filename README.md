@@ -70,6 +70,19 @@ Homebrew에서 keg-only이고, C 컴파일러는 Xcode Command Line Tools에 있
 항상 먼저 실행하는 것을 권장합니다. 터미널에서는 작업 종류와 주요 경로를 자동으로
 컬러 하이라이트하며, `NO_COLOR=1 ./install.sh --dry-run`으로 색상을 끌 수 있습니다.
 
+## GitHub 커밋 서명 키
+
+`./install.sh`는 `~/.ssh/id_ed25519-github`가 없으면 1Password 개인 계정의
+SSH 키를 공개 키 지문으로 찾아 OpenSSH 형식으로 가져옵니다. 1Password 데스크톱
+앱의 CLI 연동과 `op`, `jq`가 필요하며 앱에서 접근 승인을 요청할 수 있습니다.
+키 이름이나 보관함 이름을 바꿔도 지문이 같으면 찾을 수 있습니다. 기존 파일은
+보존하고, 공개 키만 없으면 로컬 개인 키에서 생성합니다.
+
+다른 계정은 `OP_ACCOUNT`, 교체한 키의 지문은 `DOTFILES_GITHUB_SSH_FINGERPRINT`로
+지정할 수 있습니다. vault 접근을 건너뛰려면 `DOTFILES_SKIP_GITHUB_SIGNING_KEY=1`을
+사용하세요. dry-run과 예약 자동 업데이트도 vault에 접근하지 않습니다. 가져온
+키는 `~/.ssh`에 보관되며 dotfiles 언인스톨 후에도 사용할 수 있습니다.
+
 ## 자동 업데이트
 
 `./install.sh`는 LaunchAgent `com.chann.dotfiles.auto-update`를 함께 등록합니다.

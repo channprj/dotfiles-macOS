@@ -155,6 +155,8 @@ BREW_MISSING=0
 source "$DOTFILES_DIR/lib/links.sh"
 # shellcheck source=lib/transaction.sh
 source "$DOTFILES_DIR/lib/transaction.sh"
+# shellcheck source=lib/github-signing-key.sh
+source "$DOTFILES_DIR/lib/github-signing-key.sh"
 dotfiles_init_colors
 
 usage() {
@@ -1355,6 +1357,9 @@ main() {
   if (( DRY_RUN )); then
     print_dry_run_plan
     print_tool_plan
+    if github_signing_key_needed; then
+      info "would complete the GitHub SSH key pair in ~/.ssh"
+    fi
     dotfiles_warn_lazyvim_dependencies "${MISSING_BREW_NAMES[@]}"
     apply_iterm_session_restore || return 1
     apply_auto_update_agent
@@ -1400,6 +1405,9 @@ main() {
     ok "install complete: $INSTALL_ID"
   fi
 
+  if github_signing_key_needed; then
+    install_github_signing_key || status=1
+  fi
   apply_iterm_session_restore || status=1
   apply_auto_update_agent
   source_zshrc_once
