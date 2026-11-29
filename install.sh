@@ -1471,6 +1471,8 @@ main() {
 
   if github_signing_key_needed; then
     install_github_signing_key || status=1
+  elif [[ "${DOTFILES_SKIP_GITHUB_SIGNING_KEY:-0}" != 1 ]] && github_signing_key_present; then
+    check_existing_github_signing_key
   fi
   apply_iterm_session_restore || status=1
   apply_auto_update_agent

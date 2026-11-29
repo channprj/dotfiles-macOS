@@ -90,6 +90,18 @@ test_signing_key_is_found_by_fingerprint_and_preserved() {
 
   install_case_with_signing >/dev/null
   assert_eq "$requests" "$(<"$CASE_ROOT/requests")" "reinstall accessed 1Password for an existing pair"
+
+  chmod 0644 "$key"
+  output="$(install_case_with_signing)"
+  [[ "$output" == *"private key permissions should be 0600 or stricter"* ]] || fail "reinstall did not flag broad key permissions"
+  assert_eq 644 "$(stat -f '%Lp' "$key")" "reinstall changed the existing key permissions"
+  chmod 0600 "$key"
+  cp "$CASE_ROOT/other" "$key"
+  output="$(install_case_with_signing)"
+  [[ "$output" == *"private and public keys do not match"* ]] || fail "reinstall did not flag a mismatched pair"
+  cmp -s "$key" "$CASE_ROOT/other" || fail "reinstall replaced a mismatched key"
+  cp "$CASE_ROOT/signing" "$key"
+
   rm "$key.pub"
   install_case_with_signing >/dev/null
   [[ -f "$key.pub" ]] || fail "install did not derive the missing public key"
