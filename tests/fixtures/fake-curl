@@ -25,6 +25,12 @@ printf '%s\n' "FAKE_CURL_INSTALL $url"
 if [ "\$tool" = grok ] && [ "\${DOTFILES_TEST_GROK_CONFIG:-0}" = 1 ]; then
   mkdir -p "\$HOME/.grok"
   printf '%s\n' '[cli]' 'installer = "internal"' >>"\$HOME/.grok/config.toml"
+  if [ "\${SHELL##*/}" = zsh ]; then
+    printf '%s\n' '# grok installer PATH update' >>"\$HOME/.zshrc"
+  fi
+  if [ "\${DOTFILES_TEST_GROK_FAIL_AFTER_CONFIG:-0}" = 1 ]; then
+    exit 1
+  fi
 fi
 if [ -n "\$bindir" ] && [ -n "\$tool" ]; then
   printf '%s\n' '#!/bin/sh' 'exit 0' > "\$bindir/\$tool"
