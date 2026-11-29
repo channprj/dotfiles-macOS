@@ -211,6 +211,8 @@ source "$DOTFILES_DIR/lib/links.sh"
 source "$DOTFILES_DIR/lib/transaction.sh"
 # shellcheck source=lib/github-signing-key.sh
 source "$DOTFILES_DIR/lib/github-signing-key.sh"
+# shellcheck source=lib/vendor-installer.sh
+source "$DOTFILES_DIR/lib/vendor-installer.sh"
 dotfiles_init_colors
 
 usage() {
@@ -749,6 +751,7 @@ resolve_missing_tools() {
     fi
   done
 
+  [[ "${DOTFILES_AUTO_UPDATE_RUN:-0}" != 1 ]] || return 0
   for entry in "${SCRIPT_COMMANDS[@]}"; do
     name="${entry%%|*}"
     rest="${entry#*|}"
@@ -773,7 +776,9 @@ print_tool_plan() {
     info "brew install ${MISSING_ZSH_PLUGIN_FORMULAE[*]}"
   fi
 
-  if (( ${#MISSING_BREW_NAMES[@]} == 0 && ${#MISSING_SCRIPT_NAMES[@]} == 0 )); then
+  if [[ "${DOTFILES_AUTO_UPDATE_RUN:-0}" == 1 ]]; then
+    skip "vendor CLI setup runs during manual installs"
+  elif (( ${#MISSING_BREW_NAMES[@]} == 0 && ${#MISSING_SCRIPT_NAMES[@]} == 0 )); then
     skip "Homebrew commands and coding CLIs already installed"
   fi
   while (( index < ${#MISSING_BREW_NAMES[@]} )); do
@@ -886,8 +891,10 @@ install_one_script_tool() {
       ;;
     opencode) installer_args=(-s -- --no-modify-path) ;;
   esac
-  DOTFILES_TOOL_NAME="$name" curl -fsSL "$url" 2>>"$log" |
-    env "${installer_env[@]}" "$shell_name" "${installer_args[@]}" >>"$log" 2>&1 || status=$?
+  (
+    export "${installer_env[@]}"
+    run_vendor_installer "$url" "$shell_name" "${installer_args[@]}"
+  ) >>"$log" 2>&1 || status=$?
   if [[ "$name" == grok ]]; then
     restore_grok_config || return 1
   fi

@@ -258,4 +258,16 @@ if [[ "$(<"$missing_claude_error")" != "synthetic_claude: claude is not installe
   exit 1
 fi
 
-print "PASS: Zsh functions reset iTerm2 permissions and isolate Synthetic Claude"
+(
+  mkdir "$test_tmp/updaters"
+  cp "${0:A:h}/fixtures/fake-curl" "$test_tmp/updaters/curl"
+  chmod +x "$test_tmp/updaters/curl"
+  for tool in claude codex grok opencode npm; do
+    ln -s /usr/bin/true "$test_tmp/updaters/$tool"
+  done
+  export PATH="$test_tmp/updaters:/usr/bin:/bin"
+  output="$(update-agents)"
+  [[ "$output" == *"FAKE_CURL_INSTALL https://antigravity.google/cli/install.sh"* ]]
+)
+
+print "PASS: Zsh functions reset iTerm2 permissions, isolate Synthetic Claude, and run vendor installers"

@@ -226,7 +226,7 @@ test_tool_failure_keeps_linking_and_reports_the_log() {
   new_case tool-failure
   printf '%s\n' original >"$CASE_HOME/.zshrc"
   output="$(
-    DOTFILES_TEST_FAIL_TOOLS=grok install_case 2>&1
+    DOTFILES_TEST_FAIL_TOOLS=grok DOTFILES_TEST_PARTIAL_SCRIPT_MARKER="$CASE_ROOT/partial-ran" install_case 2>&1
   )" || status=$?
   assert_eq 1 "$status" "a failed tool install should finish with status 1"
   [[ -L "$CASE_HOME/.zshrc" ]] || fail "a failed tool install stopped linking"
@@ -236,6 +236,17 @@ test_tool_failure_keeps_linking_and_reports_the_log() {
   [[ "$output" != *"install failed: delta"* ]] || fail "a successful tool was reported as failed"
   [[ -x "$CASE_BIN/delta" ]] || fail "delta was not installed before the grok failure"
   [[ ! -e "$CASE_BIN/grok" ]] || fail "failed grok install left a command behind"
+  [[ ! -e "$CASE_ROOT/partial-ran" ]] || fail "a failed download started executing"
+}
+
+test_scheduled_update_defers_vendor_scripts() {
+  local output=""
+
+  new_case scheduled-vendor-scripts
+  output="$(DOTFILES_AUTO_UPDATE_RUN=1 install_case)"
+  [[ "$output" == *"vendor CLI setup runs during manual installs"* ]] || fail "scheduled update did not explain the deferred installers"
+  [[ "$output" != *"FAKE_CURL_INSTALL"* ]] || fail "scheduled update ran a vendor installer"
+  [[ -L "$CASE_HOME/.zshrc" ]] || fail "scheduled update skipped the dotfiles"
 }
 
 test_zsh_plugin_dry_run_does_not_install() {
@@ -904,6 +915,7 @@ test_signing_key_import_rejects_wrong_private_key
 test_signing_key_import_bootstraps_op_only_when_needed
 test_installs_only_missing_zsh_plugins_and_is_idempotent
 test_tool_failure_keeps_linking_and_reports_the_log
+test_scheduled_update_defers_vendor_scripts
 test_zsh_plugin_dry_run_does_not_install
 test_dry_run_colors_only_for_terminals
 test_default_install_restores_every_original_kind
