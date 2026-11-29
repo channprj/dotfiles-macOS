@@ -159,7 +159,7 @@ acquire_lock() {
 }
 
 run_update() {
-  local branch="" before="" after="" login_path=""
+  local branch="" before="" candidate="" after="" login_path=""
 
   mkdir -p -- "$LOG_DIR"
   # Keep the log small: drop the oldest half once it passes 1 MiB.
@@ -189,15 +189,21 @@ run_update() {
     log "skip: working tree has local changes"
     return 0
   fi
-  if ! git fetch --quiet origin "$BRANCH" </dev/null; then
+  if ! git fetch --quiet origin "refs/heads/$BRANCH" </dev/null; then
     log "fail: git fetch origin $BRANCH"
     return 1
   fi
   before="$(git rev-parse HEAD)"
-  if ! git merge --ff-only --quiet "origin/$BRANCH" </dev/null; then
+  candidate="$(git rev-parse --verify 'FETCH_HEAD^{commit}')"
+  if ! git merge-base --is-ancestor "$before" "$candidate"; then
     log "skip: $BRANCH cannot fast-forward to origin/$BRANCH"
     return 0
   fi
+  if ! /bin/bash "$DOTFILES_DIR/install.sh" --verify-update "$DOTFILES_DIR" "$candidate" </dev/null; then
+    log "fail: untrusted update $candidate"
+    return 1
+  fi
+  git merge --ff-only --quiet "$candidate" </dev/null
   after="$(git rev-parse HEAD)"
   if [[ "$before" == "$after" ]]; then
     log "git: already up to date at ${after:0:7}"
