@@ -404,6 +404,15 @@ main() {
     return 0
   fi
 
+  if (( ! DRY_RUN )); then
+    dotfiles_acquire_lock uninstall || return 1
+    dotfiles_check_incomplete_receipts || return 1
+    dotfiles_resolve_active_installation || return 1
+    if [[ -z "$ACTIVE_INSTALL_DIR" ]]; then
+      ok "no active dotfiles installation"
+      return 0
+    fi
+  fi
   load_manifest || return 1
   preflight_uninstall || return 1
   if (( DRY_RUN )); then
@@ -414,9 +423,6 @@ main() {
   info "active installation: $ACTIVE_INSTALL_ID"
   print_apply_plan
 
-  dotfiles_acquire_lock uninstall || return 1
-  dotfiles_check_incomplete_receipts || return 1
-  preflight_uninstall || return 1
   prepare_uninstall_receipt || return 1
   if ! apply_uninstall; then
     rollback_uninstall || true
