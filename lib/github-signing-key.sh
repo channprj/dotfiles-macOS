@@ -15,20 +15,56 @@ github_signing_fingerprint() {
   awk '{print $2}' <<<"$key"
 }
 
+github_signing_op_supported() {
+  local version=""
+
+  [[ -x "$1" ]] && version="$("$1" --version 2>/dev/null)" || return 1
+  [[ "$version" =~ ^([0-9]+)\.([0-9]+)\. ]] &&
+    (( BASH_REMATCH[1] > 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] >= 22) ))
+}
+
+resolve_github_signing_op() {
+  local cli="" prefix="" action=install
+
+  cli="$(command -v op)" || cli=""
+  if github_signing_op_supported "$cli"; then
+    printf '%s\n' "$cli"
+    return 0
+  fi
+  if ! prefix="$(brew --prefix 2>/dev/null)"; then
+    err "importing the GitHub SSH key requires 1Password CLI 2.22 or later"
+    return 1
+  fi
+  cli="$prefix/bin/op"
+  if ! github_signing_op_supported "$cli"; then
+    if brew list --cask 1password-cli >/dev/null 2>&1; then
+      action=upgrade
+    fi
+    info "brew $action --cask 1password-cli" >&2
+    brew "$action" --cask 1password-cli >&2 || return 1
+    if ! github_signing_op_supported "$cli"; then
+      err "Homebrew did not provide a compatible 1Password CLI at $cli"
+      return 1
+    fi
+  fi
+  printf '%s\n' "$cli"
+}
+
 find_github_signing_key() {
-  local expected_fingerprint="$1"
-  local account="$2"
+  local op_cli="$1"
+  local expected_fingerprint="$2"
+  local account="$3"
   local items="" vault="" item="" fingerprint=""
 
-  if ! items="$(op item list --account "$account" --categories 'SSH Key' --format=json 2>/dev/null |
+  if ! items="$("$op_cli" item list --account "$account" --categories 'SSH Key' --format=json 2>/dev/null |
     jq -r '.[] | [.vault.id, .id] | @tsv')"; then
-    err "could not list SSH keys in 1Password; unlock the app and enable CLI integration"
+    err "could not list SSH keys in 1Password. Unlock the app and enable CLI integration."
     return 1
   fi
 
   while IFS=$'\t' read -r vault item; do
     [[ -n "$vault" && -n "$item" ]] || continue
-    if fingerprint="$(op read --account "$account" "op://$vault/$item/public key" 2>/dev/null |
+    if fingerprint="$("$op_cli" read --account "$account" "op://$vault/$item/public key" 2>/dev/null |
       github_signing_fingerprint /dev/stdin)" && [[ "$fingerprint" == "$expected_fingerprint" ]]; then
       printf 'op://%s/%s/private key?ssh-format=openssh\n' "$vault" "$item"
       return 0
@@ -43,7 +79,7 @@ install_github_signing_key() (
   local ssh_dir="${GITHUB_SSH_KEY%/*}"
   local expected_fingerprint="${DOTFILES_GITHUB_SSH_FINGERPRINT:-SHA256:Jgif6ev+unIYD8PHk0lBd3e76qQM/6Km6ES/oiEQQdo}"
   local account="${OP_ACCOUNT:-my.1password.com}"
-  local reference="" stage="" mode="" private_key=""
+  local op_cli="" reference="" stage="" mode="" private_key=""
 
   umask 077
   if [[ -L "$ssh_dir" || -L "$GITHUB_SSH_KEY" || -L "$public_key" ]] ||
@@ -63,12 +99,13 @@ install_github_signing_key() (
       err "existing ~/.ssh/id_ed25519-github.pub has a different fingerprint"
       return 1
     fi
-    if ! command -v op >/dev/null || ! command -v jq >/dev/null; then
-      err "importing the GitHub SSH key requires the 1Password CLI (op) and jq"
+    if ! command -v jq >/dev/null; then
+      err "importing the GitHub SSH key requires jq"
       return 1
     fi
+    op_cli="$(resolve_github_signing_op)" || return 1
     export OP_BIOMETRIC_UNLOCK_ENABLED="${OP_BIOMETRIC_UNLOCK_ENABLED:-true}"
-    reference="$(find_github_signing_key "$expected_fingerprint" "$account")" || return 1
+    reference="$(find_github_signing_key "$op_cli" "$expected_fingerprint" "$account")" || return 1
   fi
 
   if [[ ! -d "$ssh_dir" ]]; then
@@ -85,7 +122,7 @@ install_github_signing_key() (
   trap 'exit 130' INT TERM
   if [[ -n "$reference" ]]; then
     private_key="$stage/private"
-    if ! op read --account "$account" "$reference" >"$private_key" 2>/dev/null; then
+    if ! "$op_cli" read --account "$account" "$reference" >"$private_key" 2>/dev/null; then
       err "could not export the GitHub SSH key in OpenSSH format from 1Password"
       return 1
     fi
