@@ -1375,6 +1375,17 @@ ensure_tool_path() {
   done
 }
 
+warn_if_old_git() {
+  local version=""
+
+  version="$(git --version 2>/dev/null)" || return 0
+  if [[ "$version" =~ ^git\ version\ ([0-9]+)\.([0-9]+)\.([0-9]+) ]] &&
+    (( BASH_REMATCH[1] < 2 || (BASH_REMATCH[1] == 2 &&
+      (BASH_REMATCH[2] < 56 || (BASH_REMATCH[2] == 56 && BASH_REMATCH[3] < 1))) )); then
+    warn "$version is below the checked security baseline (2.56.1). Update the Git selected by PATH."
+  fi
+}
+
 main() {
   local destination=""
   local status=0
@@ -1385,6 +1396,7 @@ main() {
   }
   ensure_tool_path
   dotfiles_validate_platform || return 1
+  warn_if_old_git
   [[ -d "$HOME" && "$HOME" == /* ]] || {
     err "HOME must be an existing absolute directory: $HOME"
     return 1
