@@ -14,12 +14,20 @@ macOS용 개인 설정 저장소입니다. 기존 설정을 설치 영수증과 
 
 ## 빠른 시작
 
-한 줄로 `~/dotfiles`에 clone하고 바로 설치합니다.
+부트스트랩은 GitHub에서 HTTPS로 다운로드한 뒤 실행합니다.
 
 ```sh
-curl -fsL dotfiles.chann.dev/install.sh | bash
-# 옵션 전달: curl -fsL dotfiles.chann.dev/install.sh | bash -s -- --dry-run
+(
+  bootstrap="$(mktemp)" || exit 1
+  trap 'rm -f -- "$bootstrap"' EXIT
+  curl -q --fail --silent --show-error --location \
+    --proto '=https' --proto-redir '=https' --output "$bootstrap" \
+    https://raw.githubusercontent.com/channprj/dotfiles-macOS/main/install.sh &&
+    /bin/bash "$bootstrap"
+)
 ```
+
+미리 보려면 위의 `/bin/bash "$bootstrap"` 뒤에 `--dry-run`을 붙이세요.
 
 저장소 밖에서 실행된 `install.sh`는 `~/dotfiles`가 없으면 clone하고, 이미 있으면
 로컬 변경이 없는 `main`만 fast-forward합니다. 새로 받아 실행할 커밋은 checkout 전에
