@@ -18,9 +18,14 @@ fi
 
 cat <<EOF
 #!/bin/sh
+set -e
 bindir="\${DOTFILES_TEST_TOOL_BIN:-}"
 tool="\${DOTFILES_TOOL_NAME:-}"
 printf '%s\n' "FAKE_CURL_INSTALL $url"
+if [ "\$tool" = grok ] && [ "\${DOTFILES_TEST_GROK_CONFIG:-0}" = 1 ]; then
+  mkdir -p "\$HOME/.grok"
+  printf '%s\n' '[cli]' 'installer = "internal"' >>"\$HOME/.grok/config.toml"
+fi
 if [ -n "\$bindir" ] && [ -n "\$tool" ]; then
   printf '%s\n' '#!/bin/sh' 'exit 0' > "\$bindir/\$tool"
   chmod +x "\$bindir/\$tool"

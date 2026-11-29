@@ -276,6 +276,24 @@ test_default_install_manages_grok_config() {
     "original Grok status line was not restored"
 }
 
+test_grok_install_creates_config_before_linking() {
+  local output=""
+  local install_dir=""
+
+  new_case grok-bootstrap
+  output="$(DOTFILES_TEST_GROK_CONFIG=1 install_case)"
+  [[ "$output" == *"backup and link ~/.grok/config.toml"* ]] ||
+    fail "install plan did not account for the config the Grok installer created"
+  install_dir="$(active_install_dir)"
+  assert_eq "$REPO_ROOT/grok/config.toml" "$(readlink "$CASE_HOME/.grok/config.toml")" \
+    "Grok bootstrap did not install the managed symlink"
+  assert_eq originals/.grok/config.toml "$(manifest_value "$install_dir/manifest.tsv" .grok/config.toml 5)" \
+    "Grok bootstrap did not record the generated config backup"
+  uninstall_case >/dev/null
+  assert_eq $'[cli]\ninstaller = "internal"' "$(<"$CASE_HOME/.grok/config.toml")" \
+    "uninstall did not restore the generated Grok config"
+}
+
 test_default_install_manages_herdr_config() {
   local manifest=""
 
@@ -444,6 +462,29 @@ test_install_failure_rolls_back_the_whole_run() {
   [[ ! -e "$CASE_BACKUP/active" ]] || fail "failed install activated a receipt"
   receipt="$(find "$CASE_BACKUP/installations" -type f -path '*/runs/*.tsv' -print -quit)"
   assert_eq rolled_back "$(awk -F '\t' '$1 == "# result" { print $2 }' "$receipt")" "rollback receipt result"
+}
+
+test_failed_link_preserves_path_created_by_another_process() {
+  local receipt=""
+
+  new_case link-conflict
+  printf '%s\n' original >"$CASE_HOME/.zshrc"
+  cat >"$CASE_BIN/ln" <<'EOF'
+#!/bin/sh
+if [ "$3" = "$HOME/.grok/config.toml" ]; then
+  printf '%s\n' concurrent >"$3"
+fi
+exec /bin/ln "$@"
+EOF
+  chmod +x "$CASE_BIN/ln"
+  if install_case >/dev/null 2>&1; then
+    fail "install should fail when the link destination appears"
+  fi
+  assert_eq concurrent "$(<"$CASE_HOME/.grok/config.toml")" "rollback changed the concurrent file"
+  assert_eq original "$(<"$CASE_HOME/.zshrc")" "rollback did not restore the original zshrc"
+  receipt="$(find "$CASE_BACKUP/installations" -type f -path '*/runs/*.tsv' -print -quit)"
+  assert_eq rolled_back "$(awk -F '\t' '$1 == "# result" { print $2 }' "$receipt")" \
+    "rollback should only account for mutations the installer performed"
 }
 
 test_incomplete_rollback_preserves_recovery_data() {
@@ -747,6 +788,7 @@ test_dry_run_colors_only_for_terminals
 test_default_install_restores_every_original_kind
 test_default_install_links_zed_keymap
 test_default_install_manages_grok_config
+test_grok_install_creates_config_before_linking
 test_default_install_manages_herdr_config
 test_default_install_manages_rex_config
 test_uninstall_dry_run_explains_restore_paths
@@ -755,6 +797,7 @@ test_modules_accumulate_and_reinstall_is_idempotent
 test_all_is_the_union_of_modules
 test_repository_relocation_repairs_only_owned_links
 test_install_failure_rolls_back_the_whole_run
+test_failed_link_preserves_path_created_by_another_process
 test_incomplete_rollback_preserves_recovery_data
 test_uninstall_conflict_is_zero_mutation
 test_uninstall_failure_restores_active_installation

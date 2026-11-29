@@ -409,6 +409,15 @@ build_plan() {
   local original_kind=""
   local backup_path="-"
   local old_target="-"
+
+  PLAN_MODULES=()
+  PLAN_SOURCES=()
+  PLAN_DESTINATIONS=()
+  PLAN_ACTIONS=()
+  PLAN_KINDS=()
+  PLAN_BACKUPS=()
+  PLAN_OLD_TARGETS=()
+  PLAN_NEW_TARGETS=()
   PLAN_CHANGE_COUNT=0
 
   while (( index < ${#SELECTED_DESTINATIONS[@]} )); do
@@ -957,8 +966,12 @@ apply_plan() {
         ;;
       link)
         ensure_home_parent "$destination_absolute" || return 1
+        if dotfiles_path_exists "$destination_absolute"; then
+          err "destination appeared during install: $destination_absolute"
+          return 1
+        fi
+        ln -sh "${PLAN_NEW_TARGETS[$index]}" "$destination_absolute" || return 1
         record_mutation link "$destination_absolute" - - "${PLAN_NEW_TARGETS[$index]}"
-        ln -s "${PLAN_NEW_TARGETS[$index]}" "$destination_absolute" || return 1
         maybe_inject_failure || return 1
         ;;
       relink)
@@ -1242,6 +1255,9 @@ ensure_brew_path() {
 }
 
 main() {
+  local destination=""
+  local status=0
+
   parse_args "$@" || {
     usage >&2
     return 2
@@ -1253,10 +1269,6 @@ main() {
     return 1
   }
   dotfiles_validate_backup_root || return 1
-  dotfiles_lock_status || return 1
-  dotfiles_check_incomplete_receipts || return 1
-  dotfiles_resolve_active_installation || return 1
-  load_active_manifest || return 1
 
   add_selected_group default "${LINKS_DEFAULT[@]}" || return 1
   if (( INSTALL_TERMINAL )); then
@@ -1268,69 +1280,76 @@ main() {
   if (( INSTALL_BREW )); then
     add_selected_group brew "${LINKS_BREW[@]}" || return 1
   fi
+
+  if (( DRY_RUN )); then
+    dotfiles_lock_status || return 1
+  else
+    # The lock lives in the backup root. Check overlap before creating it.
+    for destination in "${SELECTED_DESTINATIONS[@]}"; do
+      dotfiles_check_backup_overlap "$HOME/$destination" || return 1
+    done
+    dotfiles_acquire_lock install || return 1
+  fi
+  dotfiles_check_incomplete_receipts || return 1
+  dotfiles_resolve_active_installation || return 1
+  load_active_manifest || return 1
   merge_active_inventory || return 1
 
   build_plan || return 1
   resolve_missing_tools || return 1
   if (( DRY_RUN )); then
     print_dry_run_plan
-  else
-    info "dotfiles repo: $DOTFILES_DIR"
-    info "backup root: $BACKUP_ROOT"
-    print_apply_plan
-  fi
-  print_tool_plan
-
-  if (( DRY_RUN )); then
+    print_tool_plan
     dotfiles_warn_lazyvim_dependencies "${MISSING_BREW_NAMES[@]}"
     apply_iterm_session_restore || return 1
     apply_auto_update_agent
     warn "dry-run mode: no filesystem changes were made"
     return 0
   fi
+
+  info "dotfiles repo: $DOTFILES_DIR"
+  info "backup root: $BACKUP_ROOT"
+  print_tool_plan
   install_missing_tools || return 1
   dotfiles_warn_lazyvim_dependencies
-  apply_iterm_session_restore || return 1
-  apply_auto_update_agent
+
+  # Upstream installers can create files that the transaction will manage.
+  build_plan || {
+    report_tool_failures || true
+    return 1
+  }
+  print_apply_plan
   if (( PLAN_CHANGE_COUNT == 0 )); then
     ok "install already matches the active receipt"
-    source_zshrc_once
-    report_tool_failures || return 1
-    return 0
-  fi
-
-  dotfiles_acquire_lock install || {
-    report_tool_failures || true
-    return 1
-  }
-  dotfiles_check_incomplete_receipts || {
-    report_tool_failures || true
-    return 1
-  }
-  if ! prepare_transaction; then
-    if [[ -n "$RUN_RECEIPT" && -f "$RUN_RECEIPT" ]]; then
-      dotfiles_receipt_result "$RUN_RECEIPT" recovery-required
-      err "transaction setup is incomplete; inspect: $RUN_RECEIPT"
+  else
+    if ! prepare_transaction; then
+      if [[ -n "$RUN_RECEIPT" && -f "$RUN_RECEIPT" ]]; then
+        dotfiles_receipt_result "$RUN_RECEIPT" recovery-required
+        err "transaction setup is incomplete; inspect: $RUN_RECEIPT"
+      fi
+      report_tool_failures || true
+      return 1
     fi
-    report_tool_failures || true
-    return 1
-  fi
-  if ! apply_plan; then
-    rollback_install || true
-    report_tool_failures || true
-    return 1
-  fi
-  if ! commit_active_receipt; then
-    err "could not commit active receipt"
-    rollback_install || true
-    report_tool_failures || true
-    return 1
+    if ! apply_plan; then
+      rollback_install || true
+      report_tool_failures || true
+      return 1
+    fi
+    if ! commit_active_receipt; then
+      err "could not commit active receipt"
+      rollback_install || true
+      report_tool_failures || true
+      return 1
+    fi
+    discard_overwritten_paths
+    ok "install complete: $INSTALL_ID"
   fi
 
-  discard_overwritten_paths
-  ok "install complete: $INSTALL_ID"
+  apply_iterm_session_restore || status=1
+  apply_auto_update_agent
   source_zshrc_once
-  report_tool_failures || return 1
+  report_tool_failures || status=1
+  return "$status"
 }
 
 main "$@"
