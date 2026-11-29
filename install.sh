@@ -5,7 +5,7 @@
 # Usage:
 #   ./install.sh [-n|--dry-run] [--module <terminal|gnupg|brew>]... [--all]
 #   ./install.sh [-h|--help]
-#   curl -fsL dotfiles.chann.dev/install.sh | bash [-s -- <options>]
+#   /bin/bash <install.sh downloaded over HTTPS> [<options>]
 #
 # Run outside a checkout (for example piped from curl), it clones
 # $DOTFILES_REPO_URL into ${DOTFILES_TARGET:-~/dotfiles}, or fast-forwards an
