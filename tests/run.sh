@@ -19,6 +19,7 @@ bash_files=(
   uninstall.sh
   lib/links.sh
   lib/transaction.sh
+  lib/github-signing-key.sh
   scripts/check-secrets.sh
   tests/install_test.bash
   tests/iterm_session_restore_test.bash
