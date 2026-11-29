@@ -74,7 +74,8 @@ Homebrew에서 keg-only이고, C 컴파일러는 Xcode Command Line Tools에 있
 
 `./install.sh`는 `~/.ssh/id_ed25519-github`가 없으면 1Password 개인 계정의
 SSH 키를 공개 키 지문으로 찾아 OpenSSH 형식으로 가져옵니다. 1Password 데스크톱
-앱의 CLI 연동과 `op`, `jq`가 필요하며 앱에서 접근 승인을 요청할 수 있습니다.
+앱의 CLI 연동과 `jq`가 필요하며 앱에서 접근 승인을 요청할 수 있습니다. 이때
+`op`가 없거나 2.22 미만이면 Homebrew로 1Password CLI를 설치하거나 업데이트합니다.
 키 이름이나 보관함 이름을 바꿔도 지문이 같으면 찾을 수 있습니다. 기존 파일은
 보존하고, 공개 키만 없으면 로컬 개인 키에서 생성합니다.
 

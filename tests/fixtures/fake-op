@@ -4,6 +4,9 @@ set -euo pipefail
 
 printf '%s\n' "$*" >>"$DOTFILES_TEST_OP_DIR/requests"
 case "$1 ${2:-}" in
+  '--version ')
+    printf '%s\n' 2.42.0
+    ;;
   'item list')
     printf '%s\n' '[
       {"id":"other","title":"GitHub SSH Key","vault":{"id":"test-vault"}},

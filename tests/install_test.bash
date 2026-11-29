@@ -119,6 +119,23 @@ test_signing_key_import_rejects_wrong_private_key() {
   [[ -f "$key" ]] || fail "retry did not complete the SSH key pair"
 }
 
+test_signing_key_import_bootstraps_op_only_when_needed() {
+  local output=""
+
+  new_case signing-key-old-op
+  configure_fake_signing_vault
+  mv "$CASE_BIN/op" "$CASE_ROOT/modern-op"
+  printf '%s\n' '#!/bin/sh' 'echo 2.19.0' >"$CASE_BIN/op"
+  chmod +x "$CASE_BIN/op"
+
+  DOTFILES_AUTO_UPDATE_RUN=1 install_case_with_signing >/dev/null
+  [[ ! -e "$CASE_ROOT/requests" ]] || fail "scheduled update tried to set up 1Password"
+  output="$(install_case_with_signing 2>&1)"
+  [[ "$output" == *"brew install --cask 1password-cli"* ]] || fail "install did not bootstrap a compatible 1Password CLI"
+  [[ -x "$CASE_ROOT/brew-prefix/bin/op" ]] || fail "1Password CLI was not installed under the Homebrew prefix"
+  [[ -f "$CASE_HOME/.ssh/id_ed25519-github" ]] || fail "the older CLI on PATH shadowed the Homebrew CLI"
+}
+
 active_install_dir() {
   local target=""
 
@@ -884,6 +901,7 @@ EOF
 test_dry_run_and_invalid_module_do_not_mutate
 test_signing_key_is_found_by_fingerprint_and_preserved
 test_signing_key_import_rejects_wrong_private_key
+test_signing_key_import_bootstraps_op_only_when_needed
 test_installs_only_missing_zsh_plugins_and_is_idempotent
 test_tool_failure_keeps_linking_and_reports_the_log
 test_zsh_plugin_dry_run_does_not_install

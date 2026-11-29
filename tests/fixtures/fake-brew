@@ -3,11 +3,25 @@
 set -euo pipefail
 
 case "${1:-}" in
+  --prefix)
+    printf '%s\n' "$DOTFILES_TEST_OP_DIR/brew-prefix"
+    ;;
   list)
+    if [[ "$2" == --cask && "$3" == 1password-cli ]]; then
+      [[ -x "$DOTFILES_TEST_OP_DIR/brew-prefix/bin/op" ]]
+      exit
+    fi
     [[ "${2:-}" == --formula && -n "${3:-}" ]] || exit 2
     grep -Fxq -- "$3" "$DOTFILES_TEST_BREW_STATE"
     ;;
-  install)
+  install | upgrade)
+    if [[ "$2" == --cask && "$3" == 1password-cli ]]; then
+      mkdir -p "$DOTFILES_TEST_OP_DIR/brew-prefix/bin"
+      cp "$DOTFILES_TEST_OP_DIR/modern-op" "$DOTFILES_TEST_OP_DIR/brew-prefix/bin/op"
+      printf '%s\n' "$1 --cask 1password-cli" >>"$DOTFILES_TEST_OP_DIR/requests"
+      exit 0
+    fi
+    [[ "$1" == install ]] || exit 2
     shift
     if [[ -n "${DOTFILES_TOOL_NAME:-}" && ",${DOTFILES_TEST_FAIL_TOOLS:-}," == *",${DOTFILES_TOOL_NAME},"* ]]; then
       printf 'forced failure for %s\n' "$DOTFILES_TOOL_NAME" >&2
