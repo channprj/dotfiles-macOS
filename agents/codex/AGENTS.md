@@ -10,6 +10,20 @@ Use the ponytail skill (full) for coding.
 
 Under `~/workspace/corp/`, run `gh auth switch --user corp-user` before the first `gh` call. Those paths use `~/.gitconfig-corp`. `channprj` lacks the `project` scope, so GitHub Projects calls fail on it. `gh auth switch` keeps that account for every later call in the session. Do not switch it back for a personal repository.
 
+## Commit messages
+
+Write commit messages in English as Conventional Commits, in every repository, even when its history is in another language.
+
+## Commit attribution
+
+Add an `Assisted-By` Git trailer when a commit includes changes written by a coding agent, including changes the user edited afterward. Omit it for changes written entirely by the user, even if an agent stages the changes or writes the commit message.
+
+```text
+Assisted-By: Codex (model=gpt-6.2-sol, reasoning=xhigh, session_id=019b0000-0000-7000-8000-000000000001)
+```
+
+Use the agent name, model identifier, reasoning effort, and full session ID from the runtime that wrote the changes. If an agent hands off changes for someone else to commit, include its attribution in the handoff. Add one trailer per distinct combination of those four values. If any value is unavailable, report which field is missing before committing. Never guess a value.
+
 ## Orchestration
 
 Orchestrate by default. When work has two or more separable parts, plan it, split it, dispatch a team of children in parallel, merge their branches, and verify the result. Do a lookup, a one-file edit, or strictly sequential work yourself.
