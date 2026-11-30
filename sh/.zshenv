@@ -96,7 +96,7 @@ _dotfiles_git_startup_dir() {
 gh() {
   emulate -L zsh
 
-  if (( ! $+commands[gh] )); then
+  if ! whence -p gh >/dev/null; then
     print -u2 "gh: GitHub CLI is not installed or not in PATH"
     return 127
   fi
