@@ -28,6 +28,7 @@ LINKS_DEFAULT=(
   "grok/statusline.sh:.grok/statusline.sh"
   "agents/codex/AGENTS.md:.agents/AGENTS.md"
   "agents/codex/AGENTS.md:.claude/AGENTS.md"
+  "agents/claude/CLAUDE.md:.claude/CLAUDE.md"
   "agents/codex/AGENTS.md:.codex/AGENTS.md"
 )
 
