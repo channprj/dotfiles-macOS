@@ -10,6 +10,10 @@ Use the ponytail skill (full) for coding.
 
 Under `~/workspace/corp/`, run `gh auth switch --user corp-user` before the first `gh` call. Those paths use `~/.gitconfig-corp`. `channprj` lacks the `project` scope, so GitHub Projects calls fail on it. `gh auth switch` keeps that account for every later call in the session. Do not switch it back for a personal repository.
 
+## Data and metadata
+
+Code and documents are data. Keep in them only what means something on its own to a reader of the current version: what it does, and why it must be this way when the code cannot show that. Metadata is who changed it, when, and why it changed. Write metadata in the commit message, never in code or documents: no author or date stamps, in-file changelogs, "added for", "previously", or "changed per review" notes, and no references to the ticket, PR, or session that made the change. Git records who and when, so the commit body states why.
+
 ## Commit messages
 
 Write commit messages in English as Conventional Commits, in every repository, even when its history is in another language.
