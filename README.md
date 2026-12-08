@@ -132,7 +132,7 @@ DOTFILES_SKIP_AUTO_UPDATE=1 ./install.sh                         # 등록 없이
 | --- | --- | --- |
 | Zsh | `.zshrc`, `.zshenv`, `.zprofile`, `.zshalias`, `.zshfunc`, `.zshexec`, `.zsh-welcome` | `~/`의 같은 이름 |
 | Direnv | `sh/.direnvrc` | `~/.direnvrc` |
-| Git | `.gitconfig`, `.gitconfig-corp`, `.gitignore_global`, `.tigrc` | `~/`의 같은 이름 |
+| Git | `.gitconfig`, `.gitignore_global`, `.tigrc` | `~/`의 같은 이름 |
 | Vim | `editor/.vimrc`, `editor/.vim` | `~/.vimrc`, `~/.vim` |
 | LazyVim | `editor/nvim` | `~/.config/nvim` |
 | Herdr | `herdr/config.toml` | `~/.config/herdr/config.toml` |

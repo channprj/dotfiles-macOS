@@ -76,9 +76,10 @@
 [rerere]
 	enabled = true
 
-# Corp workspaces live on an external volume, so git may resolve the symlinked
-# ~/workspace path to its physical location before matching gitdir patterns.
-# Keep both conditions so the corp include applies either way.
+# ~/.gitconfig-corp is a machine-local file with the corp identity; it is not
+# tracked here. A corp workspace on an external volume may resolve the symlinked
+# ~/workspace path to its physical location before matching gitdir patterns, so
+# keep both conditions for the include to apply either way.
 [includeIf "gitdir:/Volumes/*/workspace/corp/"]
 	path = ~/.gitconfig-corp
 [includeIf "gitdir:~/workspace/corp/"]

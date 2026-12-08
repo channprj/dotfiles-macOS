@@ -9,6 +9,10 @@ trap 'rm -rf -- "$test_root"' EXIT
 mkdir -p "$test_root/bin" "$test_root/home/workspace/corp/project/nested" \
   "$test_root/home/workspace/corporate" "$test_root/home/personal" "$test_root/empty"
 ln -s "$test_root/home/workspace/corp/project" "$test_root/home/corp-link"
+cat >"$test_root/home/.gitconfig-corp" <<'EOF'
+[credential "https://github.com"]
+	username = corp-user
+EOF
 
 cat >"$test_root/bin/gh" <<'EOF'
 #!/bin/zsh -df

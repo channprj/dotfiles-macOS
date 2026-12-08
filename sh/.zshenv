@@ -131,7 +131,11 @@ gh() {
 
   local github_user=channprj
   if _dotfiles_in_corporate_workspace; then
-    github_user=corp-user
+    github_user="$(command git config --file "${HOME}/.gitconfig-corp" --get credential.https://github.com.username 2>/dev/null)" || github_user=""
+    if [[ -z "$github_user" ]]; then
+      print -u2 "gh: set credential.https://github.com.username in ~/.gitconfig-corp"
+      return 1
+    fi
   fi
 
   local active_user=""

@@ -8,7 +8,7 @@ Use the ponytail skill (full) for coding.
 
 ## GitHub CLI
 
-Under `~/workspace/corp/`, run `gh auth switch --user corp-user` before the first `gh` call. Those paths use `~/.gitconfig-corp`. `channprj` lacks the `project` scope, so GitHub Projects calls fail on it. `gh auth switch` keeps that account for every later call in the session. Do not switch it back for a personal repository.
+Under `~/workspace/corp/`, run `gh auth switch --user "$(git config -f ~/.gitconfig-corp credential.https://github.com.username)"` before the first `gh` call. Those paths use the machine-local `~/.gitconfig-corp`. `channprj` lacks the `project` scope, so GitHub Projects calls fail on it. `gh auth switch` keeps that account for every later call in the session. Do not switch it back for a personal repository.
 
 ## Data and metadata
 
