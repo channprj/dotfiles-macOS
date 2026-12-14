@@ -214,42 +214,6 @@ DOTFILES_BACKUP_DIR=/secure/path ./uninstall.sh
 삭제하지 말고 먼저 남은 상태를 확인해야 합니다. 성공한 언인스톨은 소비한 활성
 설치만 제거하며 기존 `vim-*`, `latest` 등 무관한 백업은 보존합니다.
 
-## Synthetic로 Claude Code 실행
-
-`synthetic_claude`는 Claude Code를 Synthetic의 Anthropic 호환 endpoint와
-지정 모델로 실행합니다. `config`를 실행하면 macOS Keychain의 숨김 입력
-프롬프트에서 API 키를 입력하고 저장할 수 있습니다. 같은 명령으로 기존 키를
-갱신할 수 있으며, 명령 인자와 셸 기록에 키가 남지 않습니다. 키 설정에는
-Claude Code가 설치되어 있지 않아도 됩니다.
-
-```sh
-source ~/.zshfunc
-synthetic_claude config
-synthetic_claude
-synthetic_claude --help
-```
-
-시작 모델과 Opus 기본 모델은 `hf:zai-org/GLM-5.3-Flash`로 지정합니다.
-시작 모델은 Claude 설정에 저장된 모델보다 우선 적용하며, `--model` 옵션을
-직접 전달하면 해당 모델을 사용합니다.
-
-`SYNTHETIC_API_KEY`가 이미 설정되어 있으면 해당 값을 우선 사용하고, 없으면
-Keychain의 `synthetic.new.api-key` 항목을 자동으로 읽습니다. 일회성 키를 사용할
-때만 다음처럼 현재 명령에 환경변수를 지정할 수 있습니다.
-
-```sh
-SYNTHETIC_API_KEY='<temporary-key>' synthetic_claude
-```
-
-Synthetic 관련 override는 실행한 Claude 자식 프로세스에만 적용됩니다. 명령이
-끝나면 기존 셸 환경으로 자동 복귀하므로 별도 reset 명령은 필요하지 않으며,
-평소처럼 `claude`를 실행하면 기존 provider 설정을 사용합니다. 저장한 키를
-삭제하려면 다음 명령을 실행하세요.
-
-```sh
-security delete-generic-password -a "$USER" -s "synthetic.new.api-key"
-```
-
 ## LazyVim과 패키지 준비
 
 [LazyVim Starter](https://github.com/LazyVim/starter)의 고정 스냅샷과
