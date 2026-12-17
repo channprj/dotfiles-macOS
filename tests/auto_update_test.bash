@@ -25,6 +25,9 @@ new_repo() {
   CASE="$TEST_ROOT/$name"
   mkdir -p "$CASE/seed/utilities" "$CASE/seed/lib" "$CASE/home" "$CASE/bin"
   cp "$REPO_ROOT/utilities/auto-update.sh" "$CASE/seed/utilities/"
+  mkdir -p "$CASE/seed/sh" "$CASE/seed/agents/codex"
+  printf 'profile\n' >"$CASE/seed/sh/.zprofile"
+  printf 'rules\n' >"$CASE/seed/agents/codex/AGENTS.md"
   : >"$CASE/seed/lib/links.sh"
   : >"$CASE/seed/lib/transaction.sh"
   /usr/bin/ssh-keygen -qt ed25519 -N '' -f "$CASE/signing"
@@ -67,15 +70,15 @@ push_change() {
   git_quiet -C "$CASE/seed" push -q "$CASE/origin.git" main
 }
 
-update_log() {
-  cat "$CASE/home/Library/Logs/dotfiles/auto-update.log"
+log_contains() {
+  grep -q "$1" "$CASE/home/Library/Logs/dotfiles/auto-update.log"
 }
 
 test_agent_install_is_idempotent_and_uninstall_removes_it() {
   new_repo agent
   local plist="$CASE/home/Library/LaunchAgents/$LABEL.plist"
 
-  auto_update --dry-run | grep -q 'would write' || fail "dry-run did not describe the agent"
+  [[ "$(auto_update --dry-run)" == *"would write"* ]] || fail "dry-run did not describe the agent"
   [[ ! -e "$plist" ]] || fail "dry-run wrote the plist"
   auto_update >/dev/null
   [[ -f "$plist" ]] || fail "agent plist was not written"
@@ -86,7 +89,7 @@ test_agent_install_is_idempotent_and_uninstall_removes_it() {
   grep -q "<integer>21</integer>" "$plist" || fail "21:00 schedule missing"
   grep -q "$CASE/home/dotfiles/utilities/auto-update.sh" "$plist" || fail "plist does not run this checkout"
   [[ "$(grep -c '^bootstrap' "$LAUNCHCTL_LOG")" == 1 ]] || fail "agent was not bootstrapped once"
-  auto_update | grep -q 'already loaded' || fail "second install was not a no-op"
+  [[ "$(auto_update)" == *"already loaded"* ]] || fail "second install was not a no-op"
   [[ "$(grep -c '^bootstrap' "$LAUNCHCTL_LOG")" == 1 ]] || fail "second install reloaded the agent"
   auto_update --uninstall >/dev/null
   [[ ! -e "$plist" ]] || fail "uninstall left the plist"
@@ -99,14 +102,14 @@ test_run_fast_forwards_and_installs() {
   auto_update --run
   [[ "$(git -C "$CASE/home/dotfiles" log -1 --format=%s)" == second ]] || fail "run did not fast-forward"
   grep -q '^install  stdin=0$' "$INSTALL_LOG" || fail "run did not install non-interactively"
-  update_log | grep -q 'done' || fail "run did not log completion"
+  log_contains 'done' || fail "run did not log completion"
 }
 
 test_run_rejects_untrusted_updates() {
   new_repo untrusted
   push_change unsigned
   if auto_update --run; then fail "unsigned update was accepted"; fi
-  update_log | grep -q 'fail: untrusted update' || fail "signature refusal was not logged"
+  log_contains 'fail: untrusted update' || fail "signature refusal was not logged"
   [[ "$(git -C "$CASE/home/dotfiles" log -1 --format=%s)" == seed ]] || fail "unsigned update moved HEAD"
   [[ ! -s "$INSTALL_LOG" ]] || fail "unsigned update invoked the installer"
 
@@ -122,12 +125,12 @@ test_run_skips_dirty_tree_and_other_branches() {
   push_change second -S
   printf 'local\n' >>"$CASE/home/dotfiles/install.sh"
   auto_update --run
-  update_log | grep -q 'skip: working tree has local changes' || fail "dirty tree was not skipped"
+  log_contains 'skip: working tree has local changes' || fail "dirty tree was not skipped"
   grep -q 'local' "$CASE/home/dotfiles/install.sh" || fail "local change was clobbered"
   git -C "$CASE/home/dotfiles" checkout -q -- install.sh
   git -C "$CASE/home/dotfiles" checkout -q -b topic
   auto_update --run
-  update_log | grep -q "skip: HEAD is 'topic'" || fail "non-main branch was not skipped"
+  log_contains "skip: HEAD is 'topic'" || fail "non-main branch was not skipped"
   [[ ! -s "$INSTALL_LOG" ]] || fail "skipped runs still installed"
   [[ "$(git -C "$CASE/home/dotfiles" log -1 --format=%s)" == seed ]] || fail "skipped run moved HEAD"
 }
@@ -137,8 +140,34 @@ test_run_skips_when_another_run_holds_the_lock() {
   mkdir -p "$CASE/home/Library/Logs/dotfiles/auto-update.lock"
   printf '%s\n' "$$" >"$CASE/home/Library/Logs/dotfiles/auto-update.lock/pid"
   auto_update --run
-  update_log | grep -q 'skip: another update is running' || fail "concurrent run was not skipped"
+  log_contains 'skip: another update is running' || fail "concurrent run was not skipped"
   [[ ! -s "$INSTALL_LOG" ]] || fail "locked run still installed"
+}
+
+test_run_preserves_disjoint_local_edits() {
+  new_repo local-edits
+  local repo="$CASE/home/dotfiles"
+  printf 'local\n' >>"$repo/agents/codex/AGENTS.md"
+  printf '# local\n' >>"$repo/sh/.zprofile"
+  push_change unrelated -S
+  auto_update --run
+  [[ "$(git -C "$repo" log -1 --format=%s)" == unrelated ]] || fail "unrelated update skipped"
+  [[ -s "$INSTALL_LOG" ]] || fail "disjoint edits blocked install"
+  grep -qx 'local' "$repo/agents/codex/AGENTS.md" || fail "lost local instructions"
+  grep -qx '# local' "$repo/sh/.zprofile" || fail "lost local profile"
+  : >"$INSTALL_LOG"
+  git -C "$repo" add -- sh/.zprofile
+  push_change staged -S
+  auto_update --run
+  [[ ! -s "$INSTALL_LOG" ]] || fail "staged changes should block update"
+  git -C "$repo" restore --staged -- sh/.zprofile
+  printf 'remote\n' >>"$CASE/seed/agents/codex/AGENTS.md"
+  git -C "$CASE/seed" add -- agents/codex/AGENTS.md
+  push_change overlap -S
+  auto_update --run
+  [[ "$(git -C "$repo" log -1 --format=%s)" == unrelated ]] || fail "conflicting update advanced HEAD"
+  [[ ! -s "$INSTALL_LOG" ]] || fail "conflicting changes allowed install"
+  grep -qx 'local' "$repo/agents/codex/AGENTS.md" || fail "overwrote local instructions"
 }
 
 test_piped_install_clones_then_runs_the_checkout() {
@@ -169,6 +198,7 @@ test_agent_install_is_idempotent_and_uninstall_removes_it
 test_run_fast_forwards_and_installs
 test_run_rejects_untrusted_updates
 test_run_skips_dirty_tree_and_other_branches
+test_run_preserves_disjoint_local_edits
 test_run_skips_when_another_run_holds_the_lock
 test_piped_install_clones_then_runs_the_checkout
 test_piped_install_rejects_unsigned_clone

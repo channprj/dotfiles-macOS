@@ -25,7 +25,7 @@ for required_file in "${required_files[@]}"; do
   [[ -f "$NVIM_DIR/$required_file" ]] || fail "missing $required_file"
 done
 
-if find "$NVIM_DIR" -type d -name .git -print -quit | grep -q .; then
+if [[ -n "$(find "$NVIM_DIR" -type d -name .git -print -quit)" ]]; then
   fail "nested .git directory is not allowed"
 fi
 
