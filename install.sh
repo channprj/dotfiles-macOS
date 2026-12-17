@@ -140,6 +140,7 @@ RUN_RECEIPT=""
 MANIFEST_BACKUP=""
 MUTATION_COUNT=0
 PLAN_CHANGE_COUNT=0
+RECEIPT_CHANGED=0
 ACTIVE_POINTER_CREATED=0
 
 SELECTED_MODULES=()
@@ -390,6 +391,12 @@ load_active_manifest() {
       err "duplicate destination in active manifest: ~/$destination"
       return 1
     }
+    # The corporate identity belongs to the machine. Keep both the local file
+    # and any original backup, but release the destination from management.
+    if [[ "$source" == git/.gitconfig-corp && "$destination" == .gitconfig-corp ]]; then
+      RECEIPT_CHANGED=1
+      continue
+    fi
     ACTIVE_MODULES+=("$module")
     ACTIVE_SOURCES+=("$source")
     ACTIVE_DESTINATIONS+=("$destination")
@@ -399,7 +406,7 @@ load_active_manifest() {
     ACTIVE_STATUSES+=("$status")
   done <"$ACTIVE_INSTALL_DIR/manifest.tsv"
 
-  (( ${#ACTIVE_DESTINATIONS[@]} > 0 )) || {
+  (( ${#ACTIVE_DESTINATIONS[@]} > 0 || RECEIPT_CHANGED )) || {
     err "active manifest has no managed targets: $ACTIVE_INSTALL_DIR/manifest.tsv"
     return 1
   }
@@ -490,9 +497,12 @@ build_plan() {
     dotfiles_validate_field module "$module" || return 1
     dotfiles_validate_relative_path destination "$destination" || return 1
     validate_source "$source" || return 1
-    dotfiles_check_backup_overlap "$destination_absolute" || return 1
-
     active_index="$(active_index_for "$destination")"
+    if (( active_index >= 0 )) && [[ "${ACTIVE_LINK_TARGETS[$active_index]}" == "$source_absolute" ]]; then
+      dotfiles_check_backup_overlap "$destination_absolute" "$source_absolute" || return 1
+    else
+      dotfiles_check_backup_overlap "$destination_absolute" || return 1
+    fi
     action=""
     backup_path="-"
     old_target="-"
@@ -635,6 +645,9 @@ print_dry_run_plan() {
   dotfiles_plan_detail "backup root" "$BACKUP_ROOT" "$c_yellow"
   dotfiles_plan_detail receipt "$installation_dir/manifest.tsv"
   dotfiles_plan_detail changes "$PLAN_CHANGE_COUNT of ${#PLAN_DESTINATIONS[@]} managed targets"
+  if (( RECEIPT_CHANGED )); then
+    dotfiles_plan_detail receipt "stop managing ~/.gitconfig-corp without modifying it"
+  fi
   log ""
 
   while (( index < ${#PLAN_DESTINATIONS[@]} )); do
@@ -1054,7 +1067,11 @@ apply_plan() {
   while (( index < ${#PLAN_DESTINATIONS[@]} )); do
     action="${PLAN_ACTIONS[$index]}"
     destination_absolute="$HOME/${PLAN_DESTINATIONS[$index]}"
-    dotfiles_check_backup_overlap "$destination_absolute" || return 1
+    if [[ "$action" == unchanged ]]; then
+      dotfiles_check_backup_overlap "$destination_absolute" "${PLAN_NEW_TARGETS[$index]}" || return 1
+    else
+      dotfiles_check_backup_overlap "$destination_absolute" || return 1
+    fi
     backup_absolute="-"
     if [[ "${PLAN_BACKUPS[$index]}" != - ]]; then
       backup_absolute="$INSTALL_DIR/${PLAN_BACKUPS[$index]}"
@@ -1387,7 +1404,7 @@ warn_if_old_git() {
 }
 
 main() {
-  local destination=""
+  local index=0
   local status=0
 
   parse_args "$@" || {
@@ -1418,8 +1435,9 @@ main() {
     dotfiles_lock_status || return 1
   else
     # The lock lives in the backup root. Check overlap before creating it.
-    for destination in "${SELECTED_DESTINATIONS[@]}"; do
-      dotfiles_check_backup_overlap "$HOME/$destination" || return 1
+    for index in "${!SELECTED_DESTINATIONS[@]}"; do
+      dotfiles_check_backup_overlap "$HOME/${SELECTED_DESTINATIONS[$index]}" \
+        "$DOTFILES_DIR/${SELECTED_SOURCES[$index]}" || return 1
     done
     dotfiles_acquire_lock install || return 1
   fi
@@ -1455,7 +1473,7 @@ main() {
     return 1
   }
   print_apply_plan
-  if (( PLAN_CHANGE_COUNT == 0 )); then
+  if (( PLAN_CHANGE_COUNT == 0 && ! RECEIPT_CHANGED )); then
     ok "install already matches the active receipt"
   else
     if ! prepare_transaction; then

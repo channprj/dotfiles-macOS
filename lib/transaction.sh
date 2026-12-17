@@ -143,14 +143,17 @@ dotfiles_validate_backup_root() {
 }
 
 dotfiles_check_backup_overlap() {
-  local destination="$1"
+  local destination="$1" unchanged_target="${2:-}"
   local parent="" physical_destination=""
 
   parent="$(dotfiles_directory_path "${destination%/*}")" || {
     err "could not resolve the destination parent: $destination"
     return 1
   }
-  if [[ "$parent/" != "$DOTFILES_HOME_PHYSICAL/"* ]]; then
+  # An unchanged link can be inspected through a relocated parent. Never
+  # authorize creating, replacing or removing a link outside HOME.
+  if [[ "$parent/" != "$DOTFILES_HOME_PHYSICAL/"* ]] &&
+    [[ -z "$unchanged_target" || ! -L "$destination" || "$(readlink "$destination")" != "$unchanged_target" ]]; then
     err "destination parent escapes HOME: $destination"
     return 1
   fi
