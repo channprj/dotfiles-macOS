@@ -50,6 +50,38 @@ uninstall_case() {
   HOME="$CASE_HOME" DOTFILES_BACKUP_DIR="$CASE_BACKUP" "$REPO_ROOT/uninstall.sh"
 }
 
+test_install_configures_claude_attribution() {
+  local settings="" applied="" output=""
+
+  new_case claude-attribution
+  settings="$CASE_HOME/.claude/settings.json"
+  output="$(install_case --dry-run)"
+  [[ "$output" == *"would disable Claude's automatic commit attribution"* ]] ||
+    fail "dry-run omitted Claude attribution"
+  [[ ! -e "$CASE_HOME/.claude" ]] || fail "dry-run created Claude settings"
+
+  install_case >/dev/null
+  jq -e '.attribution == {"commit": "", "sessionUrl": false}' "$settings" >/dev/null ||
+    fail "fresh install did not configure Claude attribution"
+  assert_eq 600 "$(stat -f '%Lp' "$settings")" "Claude settings permissions"
+
+  printf '%s\n' '{"model":"opus","hooks":{},"attribution":{"commit":"Co-Authored-By: Claude","pr":"custom"}}' >"$settings"
+  DOTFILES_AUTO_UPDATE_RUN=1 install_case >/dev/null
+  jq -e '. == {"model":"opus","hooks":{},"attribution":{"commit":"","pr":"custom","sessionUrl":false}}' "$settings" >/dev/null ||
+    fail "scheduled install did not preserve Claude settings while disabling commit attribution"
+
+  applied="$(stat -f '%i:%m' "$settings")"
+  install_case >/dev/null
+  assert_eq "$applied" "$(stat -f '%i:%m' "$settings")" "reinstall rewrote unchanged Claude settings"
+
+  printf '%s\n' '{' >"$settings"
+  if output="$(install_case 2>&1)"; then
+    fail "install accepted invalid Claude settings"
+  fi
+  [[ "$output" == *"could not configure Claude attribution"* ]] || fail "invalid Claude settings were not reported"
+  assert_eq '{' "$(<"$settings")" "install overwrote invalid Claude settings"
+}
+
 configure_fake_signing_vault() {
   cp "$REPO_ROOT/tests/fixtures/fake-op" "$CASE_BIN/op"
   chmod +x "$CASE_BIN/op"
@@ -1050,6 +1082,7 @@ EOF
 }
 
 test_dry_run_and_invalid_module_do_not_mutate
+test_install_configures_claude_attribution
 test_signing_key_is_found_by_fingerprint_and_preserved
 test_signing_key_import_rejects_wrong_private_key
 test_signing_key_import_bootstraps_op_only_when_needed

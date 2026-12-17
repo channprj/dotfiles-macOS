@@ -1350,6 +1350,17 @@ prepare_transaction() {
   chmod 0600 "$RUN_RECEIPT" || return 1
 }
 
+apply_claude_attribution() {
+  local settings="$HOME/.claude/settings.json"
+
+  if (( DRY_RUN )); then
+    info "would disable Claude's automatic commit attribution in $settings"
+    return 0
+  fi
+  dotfiles_check_backup_overlap "$settings" || return 1
+  python3 "$DOTFILES_DIR/utilities/claude-attribution.py" "$settings"
+}
+
 apply_iterm_session_restore() {
   local script="$DOTFILES_DIR/utilities/iterm-session-restore.sh"
 
@@ -1463,6 +1474,7 @@ main() {
       info "would complete the GitHub SSH key pair in ~/.ssh"
     fi
     dotfiles_warn_lazyvim_dependencies "${MISSING_BREW_NAMES[@]}"
+    apply_claude_attribution
     apply_iterm_session_restore || return 1
     apply_auto_update_agent
     warn "dry-run mode: no filesystem changes were made"
@@ -1512,6 +1524,7 @@ main() {
   elif [[ "${DOTFILES_SKIP_GITHUB_SIGNING_KEY:-0}" != 1 ]] && github_signing_key_present; then
     check_existing_github_signing_key
   fi
+  apply_claude_attribution || status=1
   apply_iterm_session_restore || status=1
   apply_auto_update_agent
   source_zshrc_once

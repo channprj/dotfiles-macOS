@@ -64,6 +64,10 @@ Homebrew에서 keg-only이고, C 컴파일러는 Xcode Command Line Tools에 있
 `brew bundle`도 실행하지 않습니다.
 선택된 Git이 보안 점검 기준인 `2.56.1`보다 낮으면 설치 중 경고를 표시합니다.
 
+`install.sh`는 `~/.claude/settings.json`의 기존 모델과 훅 설정을 보존하면서 Claude의
+자동 커밋 표기와 세션 링크를 끕니다. 에이전트 기여는 `Assisted-By`로 기록하며,
+Git 2.54 이상에서는 커밋 훅이 `Co-authored-by`를 제거합니다.
+
 수동 설치가 끝나면 새 zsh 프로세스에서 `~/.zshrc`를 한 번 읽습니다. `install.sh`를
 실행한 셸의 환경은 바뀌지 않습니다. 예약 업데이트에서는 권한 요청을 기다리며
 멈추지 않도록 이 단계를 건너뜁니다.

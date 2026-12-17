@@ -44,6 +44,9 @@
 	diffFilter = delta --color-only
 [commit]
 	gpgsign = true
+[hook "strip-co-authored-by"]
+	event = commit-msg
+	command = "perl -ni -e 'print unless /^[[:blank:]]*co-authored-by[[:blank:]]*:/i' --"
 [hub]
 	protocol = https
 [credential]

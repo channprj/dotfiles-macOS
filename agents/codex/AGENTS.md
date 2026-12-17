@@ -20,6 +20,8 @@ Write commit messages in English as Conventional Commits, in every repository, e
 
 ## Commit attribution
 
+Omit `Co-authored-by` trailers from every commit you create.
+
 Add an `Assisted-By` Git trailer when a commit includes changes written by a coding agent, including changes the user edited afterward. Omit it for changes written entirely by the user, even if an agent stages the changes or writes the commit message.
 
 ```text
