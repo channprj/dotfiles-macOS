@@ -1420,6 +1420,13 @@ main() {
   }
   dotfiles_validate_backup_root || return 1
 
+  # A signed update must be able to restore connectivity even if an
+  # unrelated managed link prevents the rest of the install.
+  if (( ! DRY_RUN )) && [[ "${DOTFILES_AUTO_UPDATE_RUN:-0}" == 1 &&
+    "${DOTFILES_SKIP_AUTO_UPDATE:-0}" != 1 && -z "${DOTFILES_TEST_BREW_STATE:-}" ]]; then
+    "$DOTFILES_DIR/utilities/auto-update.sh" --ensure-recovery || return 1
+  fi
+
   add_selected_group default "${LINKS_DEFAULT[@]}" || return 1
   if (( INSTALL_TERMINAL )); then
     add_selected_group terminal "${LINKS_TERMINAL[@]}" || return 1

@@ -5,8 +5,7 @@
 # Keep this checkout current twice a day (09:00 and 21:00 local time) with a
 # launchd LaunchAgent. Each run fast-forwards main from origin and reruns
 # install.sh. It skips conflicting edits, other branches and non-fast-forward
-# updates. install.sh loads the agent and
-# uninstall.sh removes it.
+# updates. install.sh loads the agent and uninstall.sh removes it.
 #
 # Usage:
 #   utilities/auto-update.sh [--dry-run]   write and load the LaunchAgent
@@ -18,6 +17,7 @@
 set -euo pipefail
 
 LABEL="com.chann.dotfiles.auto-update"
+RECOVERY_LABEL="com.chann.dotfiles.tailscale-recovery"
 DOTFILES_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT_PATH="$DOTFILES_DIR/utilities/auto-update.sh"
 PLIST="$HOME/Library/LaunchAgents/${LABEL}.plist"
@@ -89,6 +89,53 @@ schedule_text() {
   printf '%s' "${text% }"
 }
 
+recovery_host() {
+  local fingerprint
+  [[ ! -e "$LOG_DIR/disable-recovery" ]] || return 1
+  # Avoid publishing the machine name in the shared checkout.
+  fingerprint="$(hostname -s | tr '[:upper:]' '[:lower:]' | /usr/bin/shasum -a 256)" || return 1
+  [[ "${fingerprint%% *}" == 5d6d210924519765b13d72c88cf3487f737e0791f1287221917f27652d768ce7 ]]
+}
+
+render_recovery_plist() {
+  cat <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$RECOVERY_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/caffeinate</string><string>-s</string>
+    <string>/bin/bash</string><string>$(xml_escape "$SCRIPT_PATH")</string>
+    <string>--watch-tailscale</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>300</integer>
+  <key>StandardOutPath</key><string>$(xml_escape "$LOG_FILE")</string>
+  <key>StandardErrorPath</key><string>$(xml_escape "$LOG_FILE")</string>
+</dict>
+</plist>
+PLIST
+}
+
+watch_tailscale() {
+  local previous="" current=""
+  while recovery_host; do
+    current="$(/bin/bash "$DOTFILES_DIR/utilities/tailscale-recovery.sh")" || :
+    if [[ "$current" != "$previous" ]]; then
+      log "${current:-Tailscale check failed}"
+      previous="$current"
+    fi
+    sleep 300
+  done
+}
+
 domain() {
   printf 'gui/%s' "$(id -u)"
 }
@@ -98,15 +145,20 @@ agent_loaded() {
 }
 
 install_agent() {
-  local tmp=""
+  local tmp="" renderer=render_plist schedule=""
+  schedule="daily $(schedule_text)"
+  if [[ "$LABEL" == "$RECOVERY_LABEL" ]]; then
+    renderer=render_recovery_plist
+    schedule="every 5 minutes"
+  fi
 
   if [[ "${1:-}" == dry-run ]]; then
-    printf 'auto-update: would write %s (daily %s) and load %s\n' "$PLIST" "$(schedule_text)" "$LABEL"
+    printf 'auto-update: would write %s (%s) and load %s\n' "$PLIST" "$schedule" "$LABEL"
     return 0
   fi
   mkdir -p -- "$HOME/Library/LaunchAgents" "$LOG_DIR"
   tmp="$(mktemp "$PLIST.XXXXXX")"
-  render_plist >"$tmp"
+  "$renderer" >"$tmp"
   chmod 644 "$tmp"
   if [[ -f "$PLIST" ]] && cmp -s "$tmp" "$PLIST" && agent_loaded; then
     rm -f -- "$tmp"
@@ -114,7 +166,7 @@ install_agent() {
     return 0
   fi
   mv -f -- "$tmp" "$PLIST"
-  if [[ "${DOTFILES_AUTO_UPDATE_RUN:-0}" == 1 ]] && agent_loaded; then
+  if [[ "$LABEL" != "$RECOVERY_LABEL" && "${DOTFILES_AUTO_UPDATE_RUN:-0}" == 1 ]] && agent_loaded; then
     # Booting out the running job would kill this update. launchd reads the
     # new plist at the next login or the next manual install.
     printf 'auto-update: %s changed; it reloads on the next login\n' "$PLIST"
@@ -122,8 +174,21 @@ install_agent() {
   fi
   launchctl bootout "$(domain)/${LABEL}" >/dev/null 2>&1 || true
   launchctl bootstrap "$(domain)" "$PLIST"
-  printf 'auto-update: loaded %s (daily %s, log %s)\n' "$LABEL" "$(schedule_text)" "$LOG_FILE"
+  printf 'auto-update: loaded %s (%s, log %s)\n' "$LABEL" "$schedule" "$LOG_FILE"
 }
+
+recovery_agent() (
+  LABEL="$RECOVERY_LABEL"
+  PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+  LOG_FILE="$LOG_DIR/tailscale-recovery.log"
+  if [[ "${1:-}" == uninstall ]]; then
+    uninstall_agent
+  elif recovery_host; then
+    install_agent "$@"
+  elif [[ "${1:-}" != dry-run ]]; then
+    uninstall_agent
+  fi
+)
 
 uninstall_agent() {
   [[ -e "$PLIST" ]] || return 0
@@ -247,9 +312,11 @@ run_update() {
 }
 
 case "${1:-}" in
-  "") install_agent ;;
-  -n | --dry-run) install_agent dry-run ;;
-  --uninstall) uninstall_agent ;;
+  "") install_agent; recovery_agent ;;
+  -n | --dry-run) install_agent dry-run; recovery_agent dry-run ;;
+  --uninstall) recovery_agent uninstall; uninstall_agent ;;
+  --ensure-recovery) recovery_agent ;;
+  --watch-tailscale) watch_tailscale ;;
   --run) run_update ;;
   -h | --help) usage ;;
   *)

@@ -129,6 +129,22 @@ DOTFILES_SKIP_AUTO_UPDATE=1 ./install.sh                         # 등록 없이
 `DOTFILES_SKIP_AUTO_UPDATE=1`로 설치하세요. `./uninstall.sh`도 이 LaunchAgent를
 제거합니다.
 
+### 원격 Mac의 연결 복구
+
+[자동 업데이트 스크립트](utilities/auto-update.sh)의 `recovery_host`에 지정한 Mac만
+로그인 세션에서 복구 작업을 실행합니다. 예약 업데이트에서는 서명 검증과
+fast-forward를 마친 뒤 다른 링크를 처리하기 전에 등록합니다.
+
+- 외부 전원을 쓰는 동안 `caffeinate -s`로 잠자기를 방지합니다. 이미 잠든 Mac을
+  깨우거나 인터넷 연결이 끊긴 Mac에 업데이트를 전달할 수는 없습니다.
+- 등록 직후와 5분마다 [Tailscale 상태](utilities/tailscale-recovery.sh)를 확인합니다.
+  `Stopped`이면 기존 설정으로 `tailscale up`을 실행합니다. 앱이 실행 중이지 않고
+  상태를 읽을 수 없으면 백그라운드 실행을 요청합니다. 로그인과 승인은 자동화하지 않습니다.
+- 상태가 바뀌면 `~/Library/Logs/dotfiles/tailscale-recovery.log`에 기록합니다.
+  수동으로 연결을 끊기 전에는 `touch ~/Library/Logs/dotfiles/disable-recovery` 후
+  `utilities/auto-update.sh --ensure-recovery`로 복구 작업을 해제하세요.
+  다시 켜려면 해당 파일을 지우고 같은 명령을 실행하세요.
+
 ## 설치 범위
 
 인자 없는 기본 설치는 다음 설정을 관리합니다.

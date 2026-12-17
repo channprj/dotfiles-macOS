@@ -5,31 +5,7 @@ log() {
 }
 
 run_bounded() {
-  # Keep the deadline outside the CLI so that `up` can run without flags.
-  /usr/bin/perl -MPOSIX=setpgid -e '
-    my $seconds = shift @ARGV;
-    my $pid = fork();
-    exit 125 unless defined $pid;
-    if ($pid == 0) {
-      setpgid(0, 0) == 0 or exit 125;
-      exec { $ARGV[0] } @ARGV or exit 125;
-    }
-    my $timed_out = 0;
-    $SIG{ALRM} = sub {
-      $timed_out = 1;
-      kill "KILL", -$pid, $pid;
-    };
-    alarm $seconds;
-    my $reaped = waitpid($pid, 0);
-    my $status = $?;
-    alarm 0;
-    if ($timed_out) {
-      waitpid($pid, 0) if $reaped < 0;
-      exit 124;
-    }
-    exit 125 if $reaped < 0 || ($status & 127);
-    exit($status >> 8);
-  ' -- "$@" </dev/null 2>/dev/null
+  /usr/bin/timeout -k 2 "$@" </dev/null 2>/dev/null
 }
 
 read_status() {

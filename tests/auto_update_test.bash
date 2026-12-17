@@ -46,6 +46,8 @@ STUB
   git_quiet -C "$CASE/seed" commit -q -S -m seed
   git_quiet clone -q --bare "$CASE/seed" "$CASE/origin.git"
   git_quiet clone -q "$CASE/origin.git" "$CASE/home/dotfiles"
+  printf '#!/bin/sh\necho fixture-mac\n' >"$CASE/bin/hostname"
+  chmod +x "$CASE/bin/hostname"
   cat >"$CASE/bin/launchctl" <<'STUB'
 #!/bin/bash
 printf '%s\n' "$*" >>"$LAUNCHCTL_LOG"
@@ -103,6 +105,39 @@ test_run_fast_forwards_and_installs() {
   [[ "$(git -C "$CASE/home/dotfiles" log -1 --format=%s)" == second ]] || fail "run did not fast-forward"
   grep -q '^install  stdin=0$' "$INSTALL_LOG" || fail "run did not install non-interactively"
   log_contains 'done' || fail "run did not log completion"
+}
+
+test_recovery_agent_is_host_scoped() {
+  new_repo recovery
+  local repo="$CASE/home/dotfiles" fingerprint="" result=""
+  local plist="$CASE/home/Library/LaunchAgents/com.chann.dotfiles.tailscale-recovery.plist"
+  auto_update >/dev/null
+  [[ ! -e "$plist" ]] || fail "registered recovery on a different Mac"
+  auto_update --watch-tailscale
+
+  fingerprint="$(printf 'fixture-mac\n' | /usr/bin/shasum -a 256)"
+  sed -i '' -E "s/[0-9a-f]{64}/${fingerprint%% *}/" "$repo/utilities/auto-update.sh"
+  auto_update --dry-run >/dev/null
+  [[ ! -e "$plist" ]] || fail "dry-run installed recovery"
+  DOTFILES_AUTO_UPDATE_RUN=1 auto_update --ensure-recovery >/dev/null
+  /usr/bin/plutil -lint "$plist" >/dev/null || fail "invalid recovery plist"
+  grep -q '<string>-s</string>' "$plist" || fail "missing AC power assertion"
+  grep -q -- '--watch-tailscale' "$plist" || fail "recovery program not registered"
+  grep -q "bootstrap .*$plist" "$LAUNCHCTL_LOG" || fail "recovery was not loaded"
+  auto_update >/dev/null
+  [[ "$(grep -c "bootstrap .*$plist" "$LAUNCHCTL_LOG")" == 1 ]] || fail "reloaded unchanged recovery"
+
+  printf 'echo "fixture recovery"\n' >"$repo/utilities/tailscale-recovery.sh"
+  printf '#!/bin/sh\ntouch "$HOME/Library/Logs/dotfiles/disable-recovery"\n' >"$CASE/bin/sleep"
+  chmod +x "$CASE/bin/sleep"
+  result="$(auto_update --watch-tailscale)"
+  [[ "$result" == *"fixture recovery"* ]] || fail "watch did not check Tailscale"
+  auto_update >/dev/null
+  [[ ! -e "$plist" ]] || fail "disabled recovery still registered"
+  rm "$CASE/home/Library/Logs/dotfiles/disable-recovery"
+  auto_update >/dev/null
+  auto_update --uninstall >/dev/null
+  [[ ! -e "$plist" ]] || fail "uninstall left the recovery agent"
 }
 
 test_run_rejects_untrusted_updates() {
@@ -195,6 +230,7 @@ test_piped_install_rejects_unsigned_clone() {
 }
 
 test_agent_install_is_idempotent_and_uninstall_removes_it
+test_recovery_agent_is_host_scoped
 test_run_fast_forwards_and_installs
 test_run_rejects_untrusted_updates
 test_run_skips_dirty_tree_and_other_branches
