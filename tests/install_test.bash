@@ -754,6 +754,83 @@ test_unsafe_backup_roots_are_rejected() {
   [[ ! -e "$CASE_HOME/.config/nvim/receipt" ]] || fail "overlap check created a backup root"
 }
 
+test_reinstall_retires_corporate_gitconfig() {
+  local kind="$1" install_dir="" destination="" backup_path="-" before="" output=""
+
+  new_case "retired-corporate-gitconfig-$kind"
+  install_case >/dev/null
+  install_dir="$(active_install_dir)"
+  destination="$CASE_HOME/.gitconfig-corp"
+
+  if [[ "$kind" == file ]]; then
+    printf '%s\n' 'local corporate config' >"$destination"
+    chmod 0600 "$destination"
+    before="$(stat -f '%i:%Lp' "$destination")"
+    backup_path=originals/.gitconfig-corp
+    printf '%s\n' 'original corporate config' >"$install_dir/$backup_path"
+  fi
+  printf 'default\tgit/.gitconfig-corp\t.gitconfig-corp\t%s\t%s\t%s\tlinked\n' \
+    "$kind" "$backup_path" "$REPO_ROOT/git/.gitconfig-corp" >>"$install_dir/manifest.tsv"
+
+  output="$(DOTFILES_AUTO_UPDATE_RUN=1 install_case 2>&1 >/dev/null)" ||
+    fail "reinstall with a retired corporate Git config ($kind) failed ($output)"
+  assert_eq "" "$(manifest_value "$(active_install_dir)/manifest.tsv" .gitconfig-corp 3)" \
+    "active manifest still manages the retired corporate Git config ($kind)"
+
+  if [[ "$kind" == file ]]; then
+    [[ -f "$destination" && ! -L "$destination" ]] || fail "reinstall replaced the local corporate config"
+    assert_eq "$before" "$(stat -f '%i:%Lp' "$destination")" "reinstall changed the local corporate config metadata"
+    assert_eq 'local corporate config' "$(<"$destination")" "reinstall changed the local corporate config contents"
+    assert_eq 'original corporate config' "$(<"$install_dir/$backup_path")" "reinstall changed the original corporate config backup"
+  else
+    [[ ! -e "$destination" && ! -L "$destination" ]] || fail "reinstall created the retired corporate config"
+  fi
+}
+
+test_reinstall_with_external_codex_parent() {
+  local mode="${1:-apply}"
+  local external="" leaf="" target="" before="" leaf_inode="" output="" state=""
+
+  new_case "external-codex-parent-$mode"
+  install_case >/dev/null
+  external="$CASE_ROOT/outside-codex"
+  leaf="$external/AGENTS.md"
+  mv "$CASE_HOME/.codex" "$external"
+  ln -s "$external" "$CASE_HOME/.codex"
+  target="$(readlink "$leaf")"
+  assert_eq "$REPO_ROOT/agents/codex/AGENTS.md" "$target" "initial Codex link target"
+  leaf_inode="$(stat -f '%i' "$leaf")"
+  printf '%s\n' 'external file' >"$external/marker"
+  touch -t 200001010000 "$external"
+  before="$(stat -f '%i:%m' "$external")"
+
+  output="$(DOTFILES_AUTO_UPDATE_RUN=1 install_case "$@" 2>&1 >/dev/null)" ||
+    fail "reinstall ($mode) rejected the unchanged external Codex link ($output)"
+  assert_eq "$external" "$(readlink "$CASE_HOME/.codex")" "reinstall changed the Codex parent link"
+  assert_eq "$target" "$(readlink "$leaf")" "reinstall changed the external Codex link target"
+  assert_eq "$leaf_inode" "$(stat -f '%i' "$leaf")" "reinstall recreated the external Codex link"
+  assert_eq "$before" "$(stat -f '%i:%m' "$external")" "reinstall modified the external Codex directory"
+
+  for state in changed missing; do
+    unlink "$leaf"
+    if [[ "$state" == changed ]]; then
+      ln -s "$external/marker" "$leaf"
+    fi
+    touch -t 200001010000 "$external"
+    if output="$(DOTFILES_AUTO_UPDATE_RUN=1 install_case "$@" 2>&1)"; then
+      fail "reinstall ($mode) accepted a $state external Codex link"
+    fi
+    [[ "$output" == *'.codex/AGENTS.md'* ]] || fail "reinstall did not report the $state Codex link"
+    assert_eq "$before" "$(stat -f '%i:%m' "$external")" "refusal modified the external Codex directory"
+    if [[ "$state" == changed ]]; then
+      assert_eq "$external/marker" "$(readlink "$leaf")" "refusal changed the external Codex link"
+    else
+      [[ ! -e "$leaf" && ! -L "$leaf" ]] || fail "refusal recreated the external Codex link"
+    fi
+  done
+  assert_eq 'external file' "$(<"$external/marker")" "reinstall changed a file in the external Codex directory"
+}
+
 test_restore_rejects_external_parent() {
   local install_dir=""
 
@@ -998,6 +1075,10 @@ test_uninstall_conflict_is_zero_mutation
 test_uninstall_failure_restores_active_installation
 test_live_stale_locks_and_incomplete_receipts_block
 test_unsafe_backup_roots_are_rejected
+test_reinstall_retires_corporate_gitconfig file
+test_reinstall_retires_corporate_gitconfig absent
+test_reinstall_with_external_codex_parent --dry-run
+test_reinstall_with_external_codex_parent
 test_restore_rejects_external_parent
 test_uninstall_without_active_receipt_is_idempotent
 test_existing_zsh_welcome_is_left_in_place
