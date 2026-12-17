@@ -4,8 +4,8 @@
 #
 # Keep this checkout current twice a day (09:00 and 21:00 local time) with a
 # launchd LaunchAgent. Each run fast-forwards main from origin and reruns
-# install.sh. It skips the run and logs why when the tree is dirty, HEAD is
-# not main, or main cannot fast-forward. install.sh loads the agent and
+# install.sh. It skips conflicting edits, other branches and non-fast-forward
+# updates. install.sh loads the agent and
 # uninstall.sh removes it.
 #
 # Usage:
@@ -158,8 +158,23 @@ acquire_lock() {
   acquire_lock
 }
 
+can_keep_edits() {
+  local changes="$1" candidate="${2:-}" change="" path=""
+  [[ -n "$changes" ]] || return 0
+  while IFS= read -r change; do
+    case "$change" in
+      ' M sh/.zprofile'|' M agents/codex/AGENTS.md') path="${change:3}" ;;
+      *) return 1 ;;
+    esac
+    if [[ -n "$candidate" ]]; then
+      git diff --quiet HEAD "$candidate" -- "$path" || return 1
+    fi
+  done <<<"$changes"
+}
+
 run_update() {
   local branch="" before="" candidate="" after="" login_path=""
+  local changes=""
 
   mkdir -p -- "$LOG_DIR"
   # Keep the log small: drop the oldest half once it passes 1 MiB.
@@ -185,7 +200,8 @@ run_update() {
     log "skip: HEAD is '${branch:-detached}', not $BRANCH"
     return 0
   fi
-  if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+  changes="$(git status --porcelain --untracked-files=no)"
+  if ! can_keep_edits "$changes"; then
     log "skip: working tree has local changes"
     return 0
   fi
@@ -203,6 +219,14 @@ run_update() {
     log "fail: untrusted update $candidate"
     return 1
   fi
+  changes="$(git status --porcelain --untracked-files=no)"
+  if ! can_keep_edits "$changes" "$candidate"; then
+    log "skip: update conflicts with local changes"
+    return 0
+  fi
+  if [[ -n "$changes" ]]; then
+    log "keeping unrelated unstaged edits: $changes"
+  fi
   git merge --ff-only --quiet "$candidate" </dev/null
   after="$(git rev-parse HEAD)"
   if [[ "$before" == "$after" ]]; then
@@ -216,8 +240,8 @@ run_update() {
     log "fail: install.sh exited $status"
     return 1
   fi
-  if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
-    log "warn: install left local changes; later runs skip until they are resolved"
+  if [[ "$(git status --porcelain --untracked-files=no)" != "$changes" ]]; then
+    log "warn: install changed the working tree"
   fi
   log "done"
 }
