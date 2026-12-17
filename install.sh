@@ -17,7 +17,7 @@
 # DOTFILES_TEST_BREW_STATE and skip that step so they do not change the
 # login user's preferences.
 #
-# A finished install sources ~/.zshrc once in a new zsh process. The shell
+# A manual install sources ~/.zshrc once in a new zsh process. The shell
 # that launched install.sh keeps its old environment.
 
 set -o pipefail
@@ -955,7 +955,8 @@ install_missing_tools() {
 source_zshrc_once() {
   local zshrc="$HOME/.zshrc"
 
-  if (( DRY_RUN )); then
+  # A background agent cannot answer prompts from interactive shell plugins.
+  if (( DRY_RUN )) || [[ "${DOTFILES_AUTO_UPDATE_RUN:-0}" == 1 ]]; then
     return 0
   fi
   if [[ -n "${DOTFILES_TEST_BREW_STATE:-}" && "${DOTFILES_TEST_SOURCE_ZSHRC:-0}" != 1 ]]; then
