@@ -115,8 +115,11 @@ SSH 키를 공개 키 지문으로 찾아 OpenSSH 형식으로 가져옵니다. 
 - 업데이트할 커밋의 SSH 서명을 검증한 후 checkout을 갱신합니다. 기본 허용 서명자
   파일은 `~/.local/state/dotfiles/update-allowed-signers`에 처음 한 번 만듭니다.
   포크나 서명 키 교체에는 checkout 밖의 본인 소유 allowed-signers 파일을 사용하세요.
-  수동 부트스트랩과 업데이트에는 `DOTFILES_UPDATE_SIGNERS_FILE`로 지정할 수 있고,
-  예약 업데이트는 기본 경로의 파일을 읽습니다.
+  `DOTFILES_UPDATE_SIGNERS_FILE`을 지정하면 그 경로를 우선합니다.
+  `~/.local`이 심링크인 Mac에서 외장 디스크 권한 요청을 피하려면 허용 서명자 파일을
+  `~/Library/Application Support/dotfiles/update-allowed-signers`에 권한 `600`으로
+  복사하세요. 예약 업데이트는 이 파일이 있으면 기본 경로 대신 사용합니다.
+  키를 교체할 때 두 파일을 함께 갱신하세요.
 - 로그: `~/Library/Logs/dotfiles/auto-update.log`
 
 ```sh

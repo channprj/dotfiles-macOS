@@ -240,6 +240,8 @@ can_keep_edits() {
 run_update() {
   local branch="" before="" candidate="" after="" login_path=""
   local changes=""
+  local signers="${DOTFILES_UPDATE_SIGNERS_FILE:-}"
+  local local_signers="$HOME/Library/Application Support/dotfiles/update-allowed-signers"
 
   mkdir -p -- "$LOG_DIR"
   # Keep the log small: drop the oldest half once it passes 1 MiB.
@@ -280,7 +282,12 @@ run_update() {
     log "skip: $BRANCH cannot fast-forward to origin/$BRANCH"
     return 0
   fi
-  if ! /bin/bash "$DOTFILES_DIR/install.sh" --verify-update "$DOTFILES_DIR" "$candidate" </dev/null; then
+  # SSH signature verification cannot answer a removable-volume prompt.
+  if [[ -z "$signers" && -L "$HOME/.local" && ( -e "$local_signers" || -L "$local_signers" ) ]]; then
+    signers="$local_signers"
+  fi
+  if ! DOTFILES_UPDATE_SIGNERS_FILE="$signers" /bin/bash "$DOTFILES_DIR/install.sh" \
+    --verify-update "$DOTFILES_DIR" "$candidate" </dev/null; then
     log "fail: untrusted update $candidate"
     return 1
   fi
