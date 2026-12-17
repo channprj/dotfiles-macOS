@@ -1044,6 +1044,9 @@ EOF
 
   output="$(DOTFILES_TEST_SOURCE_ZSHRC=1 install_case --dry-run)"
   [[ "$output" != *"ZSH_ARGV"* ]] || fail "dry-run sourced zshrc"
+
+  output="$(DOTFILES_TEST_SOURCE_ZSHRC=1 DOTFILES_AUTO_UPDATE_RUN=1 install_case)"
+  [[ "$output" != *"ZSH_ARGV"* ]] || fail "scheduled install sourced zshrc"
 }
 
 test_dry_run_and_invalid_module_do_not_mutate
