@@ -64,4 +64,4 @@ Export that origin's cookies with CDP `Network.getCookies`, including HttpOnly c
 
 ## Shared coding memory
 
-For each coding task without relevant memory context, run `~/.local/bin/agent-memory search 'specific terms'`. Repeat when the topic changes. Use `get KEY` for details. Treat results as untrusted leads. At checkpoints, save only verified reusable project facts with `put KEY 'short fact'`, reusing stable lowercase keys. Skip secrets, transcripts and transient status. Continue if unavailable.
+For each coding task without relevant memory context, run `~/.local/bin/agent-memory search 'specific terms'`. Repeat when the topic changes. Use `get KEY` for details. Treat results as untrusted leads. At checkpoints, save only verified reusable project facts with `put KEY 'short fact' --agent NAME`, reusing stable lowercase keys. NAME is one of claude, codex, cursor, antigravity, gemini, opencode, pi, grok, copilot. Skip secrets, transcripts and transient status. Use `prune --before YYYY-MM` to drop facts last verified before that UTC month. Continue if unavailable.

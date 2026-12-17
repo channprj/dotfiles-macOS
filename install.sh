@@ -1374,6 +1374,19 @@ apply_iterm_session_restore() {
   "$script"
 }
 
+apply_agent_memory() {
+  local script="$DOTFILES_DIR/utilities/agent-memory.sh"
+
+  if (( DRY_RUN )); then
+    info "would install or update shared coding memory"
+    return 0
+  fi
+  if [[ -n "${DOTFILES_TEST_BREW_STATE:-}" || "${DOTFILES_SKIP_AGENT_MEMORY:-0}" == 1 ]]; then
+    return 0
+  fi
+  "$script" || warn "could not install shared coding memory"
+}
+
 apply_auto_update_agent() {
   local script="$DOTFILES_DIR/utilities/auto-update.sh"
 
@@ -1477,6 +1490,7 @@ main() {
     apply_claude_attribution
     apply_iterm_session_restore || return 1
     apply_auto_update_agent
+    apply_agent_memory
     warn "dry-run mode: no filesystem changes were made"
     return 0
   fi
@@ -1527,6 +1541,7 @@ main() {
   apply_claude_attribution || status=1
   apply_iterm_session_restore || status=1
   apply_auto_update_agent
+  apply_agent_memory
   source_zshrc_once
   report_tool_failures || status=1
   return "$status"

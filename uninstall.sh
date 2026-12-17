@@ -442,6 +442,9 @@ main() {
     # Acts only when $HOME has the LaunchAgent that install.sh loaded.
     "$DOTFILES_DIR/utilities/auto-update.sh" --uninstall || warn "could not remove the auto-update LaunchAgent"
   fi
+  if [[ "${DOTFILES_SKIP_AGENT_MEMORY:-0}" != 1 && -z "${DOTFILES_TEST_BREW_STATE:-}" ]]; then
+    "$DOTFILES_DIR/utilities/agent-memory.sh" --remove || warn "could not remove shared coding memory"
+  fi
   ok "uninstall complete; originals restored"
 }
 

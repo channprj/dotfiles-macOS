@@ -58,6 +58,8 @@ test_install_configures_claude_attribution() {
   output="$(install_case --dry-run)"
   [[ "$output" == *"would disable Claude's automatic commit attribution"* ]] ||
     fail "dry-run omitted Claude attribution"
+  [[ "$output" == *"would install or update shared coding memory"* ]] ||
+    fail "dry-run omitted shared coding memory"
   [[ ! -e "$CASE_HOME/.claude" ]] || fail "dry-run created Claude settings"
 
   install_case >/dev/null

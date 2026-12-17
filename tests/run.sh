@@ -26,7 +26,9 @@ bash_files=(
   tests/iterm_session_restore_test.bash
   utilities/iterm-session-restore.sh
   utilities/auto-update.sh
+  utilities/agent-memory.sh
   utilities/tailscale-recovery.sh
+  tests/agent_memory_test.bash
   tests/auto_update_test.bash
   tests/tailscale_recovery_test.bash
   tests/git_ssh_signing_test.bash
@@ -62,6 +64,7 @@ DOTFILES_WELCOME_SELF_CHECK=1 /bin/zsh -c 'source sh/.zsh-welcome'
 /bin/bash tests/install_test.bash
 /bin/bash tests/iterm_session_restore_test.bash
 /bin/bash tests/auto_update_test.bash
+/bin/bash tests/agent_memory_test.bash
 /bin/bash tests/tailscale_recovery_test.bash
 /bin/bash tests/lazyvim_test.sh
 python3 -B tests/grok_statusline_test.py
