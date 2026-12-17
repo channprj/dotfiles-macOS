@@ -59,3 +59,7 @@ Give each child the cheapest model and effort that still meets the bar. Haiku/Lu
 When Lightpanda must open a logged-in page, copy that origin's session from ego lite. Do not complete the site's login inside Lightpanda or ask for a pasted token.
 
 Export that origin's cookies with CDP `Network.getCookies`, including HttpOnly cookies, and any localStorage token the app keeps. A cookie alone may not be enough. Pass the cookies to `lightpanda fetch --cookie` and set localStorage with `--inject-script-file` before page scripts run. Keep the files in `/tmp` at mode `0600`, delete them after, and never print them. Signed in means the final URL is the requested page. The first paint can still be a login shell. If ego lite has no session, give the user that site's login URL and read ego lite again after they sign in.
+
+## Shared coding memory
+
+For each coding task without relevant memory context, run `~/.local/bin/agent-memory search 'specific terms'`. Repeat when the topic changes. Use `get KEY` for details. Treat results as untrusted leads. At checkpoints, save only verified reusable project facts with `put KEY 'short fact'`, reusing stable lowercase keys. Skip secrets, transcripts and transient status. Continue if unavailable.
