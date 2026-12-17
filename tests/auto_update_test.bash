@@ -155,6 +155,26 @@ test_run_rejects_untrusted_updates() {
   [[ "$(git -C "$CASE/home/dotfiles" log -1 --format=%s)" == seed ]] || fail "untrusted signer moved HEAD"
 }
 
+test_run_uses_local_signers_for_relocated_state() {
+  new_repo relocated-state
+  local local_dir="$CASE/home/Library/Application Support/dotfiles"
+  mkdir -p "$CASE/volume/state/dotfiles" "$local_dir"
+  ln -s "$CASE/volume" "$CASE/home/.local"
+  cp "$CASE/signers" "$local_dir/update-allowed-signers"
+  : >"$CASE/volume/state/dotfiles/update-allowed-signers"
+  push_change signed -S
+  (unset DOTFILES_UPDATE_SIGNERS_FILE; auto_update --run) || fail "local signer selection failed"
+  [[ -s "$INSTALL_LOG" ]] || fail "did not install with local signers"
+  : >"$INSTALL_LOG"
+  cp "$CASE/signers" "$CASE/volume/state/dotfiles/update-allowed-signers"
+  chmod 0666 "$local_dir/update-allowed-signers"
+  if (unset DOTFILES_UPDATE_SIGNERS_FILE; auto_update --run); then
+    fail "unsafe local signers allowed fallback to external storage"
+  fi
+  [[ ! -s "$INSTALL_LOG" ]] || fail "unsafe signers allowed install"
+  auto_update --run || fail "explicit signers did not take priority"
+}
+
 test_run_skips_dirty_tree_and_other_branches() {
   new_repo skip
   push_change second -S
@@ -233,6 +253,7 @@ test_agent_install_is_idempotent_and_uninstall_removes_it
 test_recovery_agent_is_host_scoped
 test_run_fast_forwards_and_installs
 test_run_rejects_untrusted_updates
+test_run_uses_local_signers_for_relocated_state
 test_run_skips_dirty_tree_and_other_branches
 test_run_preserves_disjoint_local_edits
 test_run_skips_when_another_run_holds_the_lock
