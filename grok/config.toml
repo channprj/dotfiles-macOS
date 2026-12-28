@@ -11,6 +11,8 @@ name = "xAI Official"
 git = "https://github.com/xai-org/plugin-marketplace.git"
 
 [ui]
+# Ask the terminal for the Kitty keyboard protocol so Shift+Enter is a newline over SSH.
+kitty_keyboard = "query"
 max_thoughts_width = 120
 yolo = false
 compact_mode = true
