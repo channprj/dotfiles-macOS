@@ -14,6 +14,11 @@ export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"
 export PNPM_HOME="${PNPM_HOME:-$HOME/Library/pnpm}"
 export ENABLE_BACKGROUND_TASKS="${ENABLE_BACKGROUND_TASKS:-1}"
 
+# Ctrl+G in Claude Code, Codex, and Grok opens $VISUAL, then $EDITOR.
+# `mdner` is bin/mdner. Login shells (`zsh -lc`) source this file and not .zshrc.
+export EDITOR="mdner --wait"
+export VISUAL="mdner --wait"
+
 # Zsh keeps PATH and the `path` array synchronized. The uniqueness attribute
 # preserves the incoming system PATH while removing duplicate entries.
 typeset -U path PATH

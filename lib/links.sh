@@ -5,6 +5,7 @@
 
 # shellcheck disable=SC2034
 LINKS_DEFAULT=(
+  "bin/mdner:.local/bin/mdner"
   "sh/.zshrc:.zshrc"
   "sh/.zshenv:.zshenv"
   "sh/.zprofile:.zprofile"

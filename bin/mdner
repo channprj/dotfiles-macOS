@@ -1,0 +1,3 @@
+#!/bin/sh
+# markdowner-cli-wrapper
+exec "/Applications/Markdowner.app/Contents/MacOS/markdowner-desktop" "$@"

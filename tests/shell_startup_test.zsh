@@ -67,8 +67,10 @@ path_order=("${(@s/:/)noninteractive_lines[5]}")
 (( path_order[2] < path_order[3] )) || fail "pyenv shims do not precede Homebrew bin"
 assert_eq "$TEST_HOME/.pyenv" "$noninteractive_lines[3]" "PYENV_ROOT is not HOME-relative"
 
-mkdir -p "$TEST_HOME/.grok/bin"
+mkdir -p "$TEST_HOME/.grok/bin" "$TEST_HOME/.local/bin"
+ln -s "$REPO_ROOT/bin/mdner" "$TEST_HOME/.local/bin/mdner"
 ln -s "$REPO_ROOT/sh/.zprofile" "$TEST_HOME/.zprofile"
+/bin/sh -n "$REPO_ROOT/bin/mdner"
 login="$({
   env -i \
     HOME="$TEST_HOME" \
@@ -84,7 +86,7 @@ login="$({
         [[ "$path_entry" == "/usr/bin" ]] && usr_bin_index=$path_index
         (( path_index++ ))
       done
-      print -r -- "__LOGIN_PATH__|$local_bin_index|$pyenv_bin_index|$grok_bin_index|$usr_bin_index"
+      print -r -- "__LOGIN_PATH__|$local_bin_index|$pyenv_bin_index|$grok_bin_index|$usr_bin_index|$EDITOR|$VISUAL|$(command -v mdner)"
     '
 } 2>&1)"
 login_line="${login##*$'\n'}"
@@ -94,6 +96,9 @@ login_order=("${(@s/|/)login_line}")
 (( login_order[3] > 0 )) || fail "login shell lost pyenv bin"
 (( login_order[4] > 0 )) || fail "login shell lost ~/.grok/bin"
 (( login_order[5] > 0 )) || fail "login shell lost /usr/bin"
+assert_eq 'mdner --wait' "$login_order[6]" "login shell did not set EDITOR for coding agents"
+assert_eq 'mdner --wait' "$login_order[7]" "login shell did not set VISUAL for coding agents"
+assert_eq "$TEST_HOME/.local/bin/mdner" "$login_order[8]" "login shell did not find mdner"
 (( login_order[2] < login_order[3] && login_order[3] < login_order[5] )) ||
   fail "login shell did not keep user paths ahead of /usr/bin: $login_line"
 (( login_order[2] < login_order[4] )) ||

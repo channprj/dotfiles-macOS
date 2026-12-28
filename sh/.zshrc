@@ -127,10 +127,6 @@ fi
   source "/opt/homebrew/share/google-cloud-sdk/path.zsh.inc"
 [[ -r "/opt/homebrew/share/google-cloud-sdk/completion.zsh.inc" ]] &&
   source "/opt/homebrew/share/google-cloud-sdk/completion.zsh.inc"
-# >>> markdowner Ctrl+G launcher >>>
-export EDITOR="mdner --wait"
-export VISUAL="mdner --wait"
-# <<< markdowner Ctrl+G launcher <<<
 
 # Bun completions.
 [[ -r "$HOME/.bun/_bun" ]] && source "$HOME/.bun/_bun"
