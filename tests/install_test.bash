@@ -68,6 +68,8 @@ test_install_configures_claude_attribution() {
   assert_eq 600 "$(stat -f '%Lp' "$settings")" "Claude settings permissions"
 
   printf '%s\n' '{"model":"opus","hooks":{},"attribution":{"commit":"Co-Authored-By: Claude","pr":"custom"}}' >"$settings"
+  # Reading the settings can advance atime without a concurrent edit.
+  touch -a -t 200001010000 "$settings"
   DOTFILES_AUTO_UPDATE_RUN=1 install_case >/dev/null
   jq -e '. == {"model":"opus","hooks":{},"attribution":{"commit":"","pr":"custom","sessionUrl":false}}' "$settings" >/dev/null ||
     fail "scheduled install did not preserve Claude settings while disabling commit attribution"

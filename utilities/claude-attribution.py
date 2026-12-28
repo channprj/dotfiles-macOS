@@ -40,7 +40,13 @@ def apply_attribution(path):
             else:
                 staged.chmod(stat.S_IMODE(original.st_mode))
                 current = path.lstat()
-                if current != original or current.st_ctime_ns != original.st_ctime_ns:
+                # Reading the file can change atime, even when no one edited it.
+                if (
+                    not os.path.samestat(current, original)
+                    or current.st_size != original.st_size
+                    or current.st_mtime_ns != original.st_mtime_ns
+                    or current.st_ctime_ns != original.st_ctime_ns
+                ):
                     raise ValueError("settings changed during installation")
                 staged.replace(path)
         finally:
