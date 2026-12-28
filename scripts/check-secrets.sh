@@ -33,14 +33,27 @@ case "$MODE" in
     ;;
 esac
 
-scan_current() {
+scan_current() (
+  local snapshot candidate
+  snapshot=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-secrets.XXXXXX")
+  trap 'rm -rf -- "$snapshot"' EXIT
+
+  cd -- "$REPO_ROOT"
+  git ls-files --cached --others --exclude-standard -z |
+    while IFS= read -r -d '' candidate; do
+      if [[ -f "$candidate" && ! -L "$candidate" ]]; then
+        mkdir -p -- "$snapshot/$(dirname -- "$candidate")"
+        cp -- "$candidate" "$snapshot/$candidate"
+      fi
+    done
+
   gitleaks dir \
     --no-banner \
     --no-color \
     --redact=100 \
     --config "$REPO_ROOT/.gitleaks.toml" \
-    "$REPO_ROOT"
-}
+    "$snapshot"
+)
 
 scan_history() {
   gitleaks git \

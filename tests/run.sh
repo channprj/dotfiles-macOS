@@ -21,6 +21,7 @@ bash_files=(
   lib/transaction.sh
   lib/github-signing-key.sh
   lib/vendor-installer.sh
+  scripts/check.sh
   scripts/check-secrets.sh
   tests/install_test.bash
   tests/iterm_session_restore_test.bash
