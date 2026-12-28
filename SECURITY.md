@@ -5,8 +5,8 @@ configuration to this repository.
 
 ## Local scan
 
-Install [Gitleaks](https://github.com/gitleaks/gitleaks), then scan both the
-working tree and local Git history:
+Install [Gitleaks](https://github.com/gitleaks/gitleaks), then scan the tracked
+and non-ignored untracked files in the working tree and the local Git history:
 
 ```sh
 brew install gitleaks

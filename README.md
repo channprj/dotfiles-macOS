@@ -160,6 +160,7 @@ fast-forward를 마친 뒤 다른 링크를 처리하기 전에 등록합니다.
 | 그룹 | 저장소 원본 | 홈 대상 |
 | --- | --- | --- |
 | Zsh | `.zshrc`, `.zshenv`, `.zprofile`, `.zshalias`, `.zshfunc`, `.zshexec`, `.zsh-welcome` | `~/`의 같은 이름 |
+| Markdowner 실행 명령 | `bin/mdner` | `~/.local/bin/mdner` |
 | Direnv | `sh/.direnvrc` | `~/.direnvrc` |
 | Git | `.gitconfig`, `.gitignore_global`, `.tigrc` | `~/`의 같은 이름 |
 | Vim | `editor/.vimrc`, `editor/.vim` | `~/.vimrc`, `~/.vim` |
@@ -168,7 +169,10 @@ fast-forward를 마친 뒤 다른 링크를 처리하기 전에 등록합니다.
 | Rex | `rex/init.lua` | `~/.config/rex/init.lua` |
 | Grok | `grok/config.toml`, `grok/statusline.sh` | `~/.grok/config.toml`, `~/.grok/statusline.sh` |
 
-전체 매핑은 [lib/links.sh](lib/links.sh)이 단일 기준입니다.
+전체 매핑은 [lib/links.sh](lib/links.sh)에 있습니다.
+
+Zsh는 `EDITOR`와 `VISUAL`을 `mdner --wait`로 설정합니다. 외부 편집기를 쓰려면
+`/Applications/Markdowner.app`을 별도로 설치하세요. Git의 `core.editor`는 `nvim`입니다.
 
 선택 설정은 모듈을 명시해야 설치합니다.
 
@@ -323,13 +327,18 @@ iTerm이 켜져 있으면 종료할 때 예전 값을 덮어쓸 수 있습니다
 
 ```sh
 brew install shellcheck gitleaks
-./tests/run.sh
-./scripts/check-secrets.sh
+./scripts/check.sh
 ```
 
-테스트는 macOS 기본 Bash 3.2에서 설치·롤백·충돌 차단·저장소 이동, Zsh 최소
-환경 시작, Herdr 상태 행렬과 대화형 확인, LazyVim 스냅샷을 검증합니다. GitHub
-Actions에서도 `macos-latest` 테스트와 전체 Git 이력 시크릿 스캔을 실행합니다.
+검증 스크립트는 ShellCheck와 macOS 테스트를 실행합니다. Gitleaks는 추적 중인
+파일, Git이 무시하지 않는 새 파일, Git 이력을 검사합니다. Git 2.54 이상에서는
+clone마다 pre-push 훅을 등록해 push 전에 현재 체크아웃을 검사할 수 있습니다.
+검사가 실패하면 push가 중단됩니다.
+
+```sh
+git config --local hook.dotfiles-check.command ./scripts/check.sh
+git config --local hook.dotfiles-check.event pre-push
+```
 
 시크릿 사고 대응 절차는 [SECURITY.md](SECURITY.md)를 따릅니다.
 

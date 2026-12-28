@@ -18,7 +18,7 @@
 
 ### Success Criteria
 
-1. 임시 `HOME`에서 기본 설치, 선택 모듈 설치, 반복 설치, 저장소 이동, 언인스톨 시나리오가 로컬과 GitHub Actions `macos-latest`에서 모두 통과한다.
+1. 로컬 macOS에서 임시 `HOME`을 사용한 기본 설치, 선택 모듈 설치, 반복 설치, 저장소 이동, 언인스톨 시나리오가 모두 통과한다.
 2. 설치 중 어느 한 대상에서 실패를 주입했을 때 이번 실행 전에 존재하던 모든 대상의 종류, 내용, 심링크 대상이 그대로 복원된다.
 3. 언인스톨 사전 검사에서 하나라도 사용자 변경과 충돌하면 어떤 대상도 변경되지 않고 충돌 목록이 출력된다.
 4. 성공적인 언인스톨 후 활성 영수증과 소비된 백업은 제거되며, 기존의 무관한 `~/.dotfiles-backup/vim-*` 자료는 그대로 남는다.
@@ -47,7 +47,7 @@
 | 셸 정리 | 동작 보존형 이식성 정리 |
 | 테마 | `terminal` 모듈이 `dpoggi-timestamp`를 설치하면 조건부 활성화 |
 | 레거시 스크립트 | 작동하지 않거나 연결되지 않은 스크립트를 `archive/legacy-scripts/`로 이동 |
-| 검증 | 로컬 테스트와 GitHub Actions `macos-latest` |
+| 검증 | 로컬 macOS 테스트와 Gitleaks 검사 |
 | Git | 의미 단위 Conventional Commit을 즉시 일반 push하고 매번 원격 `0 0` 확인 |
 
 ### Constraints
@@ -58,14 +58,9 @@
 - 비밀 정보와 런타임 데이터가 섞인 `~/.codex`, `~/.claude` 전체 디렉터리는 메인 설치기가 심링크하지 않는다.
 - 예산과 완료 기한은 지정되지 않았다.
 
-### Deliberate Deferral
+### External Editor
 
-기본 편집기 정책은 인터뷰 종료 시점에 확정되지 않았다.
-
-- 소유자: 저장소 사용자
-- 결정 시점: 셸 정리 구현을 시작하기 전 또는 새 Mac에서 `mdner` 부재가 확인될 때
-- 안전한 임시 기본값: 현재의 `EDITOR="mdner --wait"`, `VISUAL="mdner --wait"` 동작 유지
-- 대기 결과: LazyVim은 `nvim` 명령으로 사용할 수 있지만 기본 편집기로 자동 선택되지 않는다.
+코딩 에이전트의 외부 편집기는 Markdowner다. `sh/.zshenv`가 `EDITOR`와 `VISUAL`을 `mdner --wait`로 두고, `bin/mdner`를 `~/.local/bin/mdner`에 연결한다. Claude Code, Codex, Grok의 Ctrl+G는 이 값을 연다. LazyVim은 `nvim` 명령으로 쓸 수 있지만 기본 편집기로 자동 선택되지 않는다.
 
 ## 2. User Experience & Functionality
 
@@ -73,7 +68,7 @@
 
 - 저장소 소유자: 현재 Mac과 새 Mac에 개인 설정을 설치하고 원본으로 되돌릴 수 있어야 한다.
 - 미래 유지보수자: 링크 목록, 모듈, 백업 상태, 실패 원인을 저장소 코드와 테스트만으로 이해할 수 있어야 한다.
-- CI 운영자: 실제 사용자 홈을 건드리지 않고 임시 `HOME`에서 파일 관리 계약을 검증해야 한다.
+- 테스트 실행자: 실제 사용자 홈을 건드리지 않고 임시 `HOME`에서 설치와 복구를 검증해야 한다.
 
 ### User Stories
 
@@ -252,7 +247,7 @@ hsa delete [-f|--force]
 
 ### Evaluation Strategy
 
-AI 품질 평가는 적용되지 않는다. 모든 요구사항은 파일 시스템 상태, 종료 코드, CLI 호출 기록, Git diff, CI 결과로 검증한다.
+파일 시스템 상태, 종료 코드, CLI 호출 기록, Git diff, 로컬 검사 결과로 요구사항을 검증한다.
 
 ## 4. Technical Specifications
 
@@ -281,9 +276,11 @@ dotfiles/
 │   ├── hsa_test.zsh
 │   ├── shell_startup_test.zsh
 │   └── run.sh
-├── docs/
-│   └── prd/
-└── .github/workflows/test.yml
+├── scripts/
+│   ├── check.sh
+│   └── check-secrets.sh
+└── docs/
+    └── prd/
 ```
 
 파일명은 구현 과정에서 기존 패턴에 맞게 단순화할 수 있지만, 매핑과 트랜잭션 책임은 분리한다. 단일 사용처를 위한 불필요한 추상화는 만들지 않는다.
@@ -445,7 +442,7 @@ stateDiagram-v2
 - 정적 매핑의 대상은 반드시 `$HOME` 하위이고, 원본은 반드시 현재 저장소 하위인지 사전 검사한다.
 - `DOTFILES_BACKUP_DIR`가 빈 값, 파일, 쓰기 불가 경로, 대상 HOME 내부와 위험하게 중첩된 경로일 때 명확히 거부한다.
 - 언인스톨은 소유권을 증명하지 못한 경로를 삭제하지 않는다.
-- CI는 임시 HOME만 사용하고 실제 러너 홈 설정을 변경하지 않는다.
+- 설치 테스트는 임시 `HOME`만 사용하고 실제 사용자 홈 설정을 변경하지 않는다.
 - 저장소의 개인 Git identity는 기존 개인 dotfiles 범위로 유지하되 새 비밀 값은 추가하지 않는다.
 
 ### Test Strategy
@@ -473,13 +470,13 @@ stateDiagram-v2
 - 선택 도구가 없는 최소 PATH에서 Zsh 시작
 - 현재 도구가 있는 환경에서 주요 환경 변수와 함수 유지
 
-#### CI
+#### 로컬 검사
 
-- `.github/workflows/test.yml`은 pull request와 `main` push에서 실행한다.
-- `macos-latest`에서 저장소 checkout 후 `tests/run.sh`를 실행한다.
+- `scripts/check.sh`는 ShellCheck, macOS 테스트, 작업 트리와 Git 이력의 Gitleaks 검사를 실행한다.
+- 저장소에 pre-push 훅을 설정하면 push 전에 같은 검사를 실행한다.
 - 테스트는 `mktemp -d`의 HOME과 백업 루트를 사용하고 trap으로 자신이 만든 임시 경로만 정리한다.
-- CI는 실제 Herdr 서버를 중지·삭제하지 않고 함수 수준 fake를 사용한다.
-- LazyVim 네트워크 동기화는 결정론적 파일 관리 CI와 분리한다.
+- Herdr 테스트는 함수 수준 fake를 사용한다.
+- LazyVim 네트워크 동기화는 별도 임시 XDG 경로에서 검증한다.
 
 #### Local runtime proof
 
@@ -521,11 +518,10 @@ stateDiagram-v2
 - 셸 초기화를 동작 보존형으로 정리한다.
 - README와 수동 자산 문서를 갱신한다.
 
-#### v1.2 — Herdr lifecycle and CI
+#### v1.2 — Herdr lifecycle and local checks
 
 - `hsa delete [-f|--force]`와 상태별 테스트를 추가한다.
-- GitHub Actions macOS 워크플로를 추가한다.
-- 전체 로컬·CI·LazyVim runtime 검증을 완료한다.
+- 로컬 통합 검사와 LazyVim 런타임 검증을 완료한다.
 
 ### Realtime Commit Plan
 
@@ -536,7 +532,7 @@ stateDiagram-v2
 3. `feat(install): add transactional dotfiles lifecycle`
 4. `refactor: separate active and archived dotfiles`
 5. `refactor(sh): harden portable shell initialization`
-6. `ci: verify dotfiles lifecycle on macOS`
+6. `test: verify dotfiles lifecycle on local macOS`
 7. `docs: document managed dotfiles workflows`
 
 실제 의존 관계가 분리를 허용하지 않으면 중간의 깨진 커밋을 만들지 않고 인접 체크포인트를 합친다. 각 push 후 `HEAD...@{u}`는 `0 0`이어야 한다.
@@ -546,7 +542,7 @@ stateDiagram-v2
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
 | 프로세스 강제 종료가 백업 이동과 영수증 갱신 사이에 발생 | 불완전 설치 | write-ahead 상태, 잠금, 다음 실행의 복구 감지, 자료 보존 |
-| Bash 3.2 호환성 누락 | 새 Mac에서 스크립트 실패 | macOS CI, Bash 4 전용 문법 금지 |
+| Bash 3.2 호환성 누락 | 새 Mac에서 스크립트 실패 | macOS 기본 Bash로 로컬 테스트, Bash 4 전용 문법 금지 |
 | custom backup root가 다른 볼륨에 있음 | 이동 성능 저하 또는 실패 | 사전 쓰기 검사, 실패 시 자동 롤백, 테스트 케이스 추가 |
 | 사용자가 설치 링크를 교체함 | 데이터 덮어쓰기 가능성 | 언인스톨 전체 사전 검사와 force 미제공 |
 | 저장소 이동 후 링크가 깨짐 | 설정 로딩 실패 | manifest 소유 링크만 새 경로로 갱신 |
@@ -554,7 +550,7 @@ stateDiagram-v2
 | `hsa` basename이 다른 경로와 충돌 | 의도보다 넓은 세션 삭제 | 실제 세션 이름 표시, 기본 확인, 향후 경로 기반 이름 검토 |
 | Oh My Zsh 또는 선택 도구 부재 | 셸 시작 오류 | 존재 검사와 기본 `dpoggi` 폴백 |
 | 레거시 파일 이동으로 수동 사용 경로 변경 | 과거 수동 워크플로 중단 | archive README와 Git rename 보존 |
-| macOS CI 비용 또는 지연 | 피드백 시간 증가 | 결정론적 테스트만 CI에 포함하고 LazyVim 네트워크 검증 분리 |
+| 새 clone에서 로컬 검사 누락 | 검증하지 않은 변경을 push | `scripts/check.sh` 실행 또는 clone별 pre-push 훅 등록 |
 
 ### Rollback Strategy
 
@@ -566,4 +562,4 @@ stateDiagram-v2
 
 ### Review Status
 
-이 문서는 확정된 사용자 결정을 구현 가능한 요구사항으로 정리했지만, 전체 `review-me` 렌즈 감사와 최종 closure 확인은 사용자 요청으로 생략됐다. 기본 편집기 정책만 의도적으로 보류했으며, 나머지 미세 구현 선택은 데이터 손실 방지, 기존 동작 보존, macOS/Bash 3.2 호환성을 우선하는 안전 기본값으로 작성했다.
+사용자 요청으로 `review-me` 전체 검토와 최종 확인은 생략했다. 구현은 데이터 손실 방지, 기존 동작 보존, macOS 기본 Bash 3.2 호환성을 우선한다.
