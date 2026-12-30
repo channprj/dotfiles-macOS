@@ -59,6 +59,7 @@ npx chann/skills \
   --skill git-commit-rewrite \
   --skill git-merge-to-dev \
   --skill git-merge-to-main \
+  --skill headver2 \
   --skill human-friendly-writing \
   --skill long-task \
   --skill plan-summary \
@@ -66,8 +67,6 @@ npx chann/skills \
   --skill plan-summary-quiz \
   --skill review-me \
   --skill work-summary
-
-npx channprj/headatever --skill headatever
 
 npx channprj/kmsg --skill kmsg
 
